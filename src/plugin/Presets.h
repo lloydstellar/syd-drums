@@ -28,6 +28,7 @@ struct KitBank
 struct ChannelPreset
 {
     juce::String name, category; // category: Kick, Snare, Clap, Hats, Toms, Percussion
+    juce::String channelName;    // the name the channel takes when the preset is loaded
     syd::ChannelParams params;
     int velocityCurve = 0;
 };

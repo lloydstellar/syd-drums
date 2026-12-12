@@ -8,7 +8,7 @@ Syd Drums has three kit banks and a set of channel presets. FACTORY and TECHNO/E
 
 **TECHNO/ELECTRO** holds kits from two of the free artist banks on the same site: the bank by Andreas Tilliander and the bank by Boska. Thanks to both for sharing their sounds. The table below says for every kit which artist bank it comes from. Only the sounds are used: Syd Drums has no patterns or sequences, the DAW plays it over MIDI (decision 4).
 
-The original programs have no names, only bank and program numbers. Every kit got a name of our own and the banks have a new order, grouped by category. The names try to describe the sound; they don't refer to drum machines, other products or the artists.
+The original programs have no names, only bank and program numbers. Every kit got a name of our own and the banks have a new order, grouped by category. The names try to describe the sound; they don't refer to drum machines, other products or the artists. Each channel of a kit is named after its role (KICK, SNARE, HAT CL, TOM LO and so on), worked out by the script from the channel's settings, so a few may be off; a channel preset's channel carries the preset's name (decision 19).
 
 The **channel presets** are single channels taken from the programs of both banks, grouped by type: kick, snare, clap, hats (including cymbals), toms and percussion. None of them uses the echo, because the echo tempo belongs to the kit and would change with whatever kit is loaded.
 
@@ -26,7 +26,7 @@ The Tilliander bank has 40 programs. Programs 31 to 44 repeat programs 1 to 14: 
 
 ## Files
 
-The banks are JSON files in `src/plugin/presets/`, in the same format as a slot of the USER bank (`src/plugin/Kit.cpp`): a name, a category, the echo tempo and six channels with the parameter keys of parameters.md 5.2. `factory.json` is FACTORY, `techno-electro.json` is TECHNO/ELECTRO and `channels.json` holds the channel presets. A script in the research repository generates them, together with the tables below, from the decoded original banks; don't edit them by hand.
+The banks are JSON files in `src/plugin/presets/`, in the same format as a slot of the USER bank (`src/plugin/Kit.cpp`): a name, a category, the echo tempo and six channels, each with its channel name and the parameter keys of parameters.md 5.2. `factory.json` is FACTORY, `techno-electro.json` is TECHNO/ELECTRO and `channels.json` holds the channel presets. A script in the research repository generates them, together with the tables below, from the decoded original banks; don't edit them by hand.
 
 Each bank is a separate file that names itself and its place in the list. To remove a bank from the plugins, delete its file and its line in `juce_add_binary_data` in `CMakeLists.txt`; no code needs to change.
 

@@ -48,7 +48,7 @@ struct BuiltIn
                     ChannelPreset p;
                     p.name = v["name"].toString();
                     p.category = v["category"].toString();
-                    Kit::channelFromVar(v["channel"], p.params, p.velocityCurve);
+                    Kit::channelFromVar(v["channel"], p.params, p.velocityCurve, p.channelName);
                     channels.push_back(p);
                 }
             }

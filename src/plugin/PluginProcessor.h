@@ -19,6 +19,7 @@
 
 #include <array>
 #include <atomic>
+#include <optional>
 #include <vector>
 
 // Plugin wrapper around the engine.
@@ -31,7 +32,7 @@
 //
 // State: the host parameters live in the AudioProcessorValueTreeState; the setup that is not a
 // host parameter (MIDI notes, velocity curves, chromatic mode, outputs, MIDI channel) lives in
-// atomics here and is saved in the same state. The audio thread compares both with what it last
+// atomics here and is saved in the same state, as are the kit and channel names. The audio thread compares both with what it last
 // applied and passes the differences to the engine.
 class PluginProcessor final : public juce::AudioProcessor
 {
@@ -88,10 +89,17 @@ public:
     void loadKit(const Kit& kit);
     // One channel's sound (a channel preset), also one state change. The kit name stays.
     // asPreset: in Syd Drums Single a channel preset is the preset (the reference for the
-    // "changed" mark); a randomizer step or a paste is not.
-    void loadChannel(int ch, const syd::ChannelParams& sound, int velocityCurve, bool asPreset = true);
+    // "changed" mark); a randomizer step or a paste is not. name: the channel's new name
+    // (empty clears it); without one the name stays, as for a randomizer step.
+    void loadChannel(int ch, const syd::ChannelParams& sound, int velocityCurve, bool asPreset = true,
+                     std::optional<juce::String> name = std::nullopt);
     Kit currentKit() const;
     juce::String kitName() const;
+
+    // Channel names (decision 19), message thread. Not host parameters. Stored as typed
+    // (Kit::cleanChannelName), shown in capitals; empty means no name.
+    juce::String channelName(int ch) const;
+    void setChannelName(int ch, const juce::String& name); // wrap in undoable() for an undo step
 
     // Setup that is plugin state, not host parameters. Any thread.
     enum SetupField
@@ -126,12 +134,13 @@ public:
     bool takeClip();
 
     // Undo and redo (decision 14) for edits, preset loads and randomizer steps. A snapshot holds
-    // every host parameter, the velocity curves and the kit name. Message thread.
+    // every host parameter, the velocity curves, the kit name and the channel names. Message thread.
     struct Snapshot
     {
         std::vector<int> values;
         std::array<int, syd::kNumChannels> velocityCurve {};
         juce::String kitName;
+        std::array<juce::String, syd::kNumChannels> channelNames {};
         bool operator==(const Snapshot&) const = default;
     };
     Snapshot snapshot() const;
@@ -234,6 +243,7 @@ private:
     // odd while the message thread changes several values that belong together (kit, state)
     std::atomic<uint32_t> stateSeq_ { 0 };
     juce::String kitName_ { Kit::kInitName }; // message thread
+    std::array<juce::String, syd::kNumChannels> channelNames_ {}; // message thread
 
     static constexpr int kQueueSize = 4096;
     std::array<Event, kQueueSize> queue_ {};

@@ -220,7 +220,7 @@ A two-colour print palette, red and white, with a near-black strip for live sign
 - **Preset Name** (Michroma 400, 30 px on KIT, 26 px on channel pages, +0.01 em): the header name, with chevrons either side and a 9 px white dot when changed.
 - **Wave Code** (Michroma 400, 22 px in the wave selector, 14 px in pale red in a KIT column head).
 - **Section Title** (Michroma 400, 13 px, +0.08 em): TONE, MIX, NOISE, CLICK, DIST, EQ, ECHO, OUTPUT.
-- **Channel Name** (Barlow SemiBold, 24 px on the channel page, 16 px +0.05 em in KIT columns).
+- **Channel Name** (Barlow SemiBold in capitals, 24 px +0.08 em on the channel page, 20 px +0.08 em in KIT columns). A channel without a name shows its wave instead: on the channel page the wave name, in a KIT column the wave code and name at 16 px +0.05 em in pale red.
 - **Note** (Barlow Medium, 20 px, +0.08 em): the MIDI note in a KIT column head.
 - **Body** (Barlow Medium, 16 px): popup menus, combo boxes, labels, the level number and pan in KIT columns.
 - **Value** (Barlow Medium, 14 px): knob values (a unit after a number can be set at 75 % on the same baseline), action words (SAVE, RANDOM KIT, UNDO), setup rows, the bank position.
@@ -272,7 +272,7 @@ KIT and 1 to 6 in a 1 px white outline at the right of the header; the open page
 Ink band, 44 px. MENU at the left (pale, white on hover). Per channel: a hit light (white when lit, ink ring when not), the number, a tag when muted, and a 6 px meter (white on an ink-line track) that falls 0.03 per frame at 30 Hz. Master level, the CLIP lamp (ink-ring outline and ink-muted text when off, yellow fill with ink text on clipping) and the master meter at the right.
 
 ### KIT Column
-Signature component. A huge numeral, then the head row (wave code in pale Michroma, wave name, MIDI note), M, S, tag and GROUP toggles, eight quick knobs in pairs, and a level bar with the level number and pan at the bottom. Muted: the whole column is deep red, its numeral muted numeral. Hit: a 6 px white bar across the top edge.
+Signature component. A huge numeral, then the head row (the channel name and the MIDI note; without a name, the wave code in pale Michroma and the wave name), M, S, tag and GROUP toggles, eight quick knobs in pairs, and a level bar with the level number and pan at the bottom. Muted: the whole column is deep red, its numeral muted numeral. Hit: a 6 px white bar across the top edge. When the channel has a name, the wave moves to two small pale lines right-aligned beside the numeral, level with its top (code in Michroma 12 px, name in Barlow 13 px). Double-clicking the name opens a text entry in its place.
 
 ### Read-out
 A 1 px pale rule, the line "LAST TOUCHED · <parameter>" in pale label type, then the value in Michroma 34 px with its unit at half size.

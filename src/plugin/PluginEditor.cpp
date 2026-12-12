@@ -15,15 +15,16 @@ constexpr int kMinWidth = 960, kMaxWidth = 2880;
 
 int wrap(int v, int n) { return n <= 0 ? 0 : ((v % n) + n) % n; }
 
-// Kits are compared on their sound: every channel the plugin has, velocity curves, echo tempo.
-bool sameSound(const Kit& a, const Kit& b, bool withEchoTempo)
+// Kits are compared on what a preset stores, the kit name aside: every channel the plugin has,
+// velocity curves, channel names, echo tempo. A renamed channel counts as a change.
+bool sameKit(const Kit& a, const Kit& b, bool withEchoTempo)
 {
     for (int ch = 0; ch < PP::kChannels; ++ch)
     {
         for (const auto& info : syd::paramTable())
             if (info.id != syd::Param::EchoBpm && a.channels[size_t(ch)][info.id] != b.channels[size_t(ch)][info.id])
                 return false;
-        if (a.velocityCurve[size_t(ch)] != b.velocityCurve[size_t(ch)])
+        if (a.velocityCurve[size_t(ch)] != b.velocityCurve[size_t(ch)] || a.channelNames[size_t(ch)] != b.channelNames[size_t(ch)])
             return false;
     }
     return !withEchoTempo || a.echoTempo == b.echoTempo;
@@ -298,10 +299,10 @@ bool PluginEditor::presetChanged() const
     const auto now = proc_.currentKit();
     const auto& banks = presets::kitBanks();
     if (ref.bank >= 0 && ref.bank < int(banks.size()) && ref.index >= 0 && ref.index < int(banks[size_t(ref.bank)].kits.size()))
-        return !sameSound(now, banks[size_t(ref.bank)].kits[size_t(ref.index)].kit, true);
+        return !sameKit(now, banks[size_t(ref.bank)].kits[size_t(ref.index)].kit, true);
 #if !SYD_SINGLE
     if (ref.bank == PP::kUserBank && ref.index >= 0 && ref.index < UserBank::kSlots)
-        return !sameSound(now, proc_.userBank.kit(ref.index), true);
+        return !sameKit(now, proc_.userBank.kit(ref.index), true);
 #endif
     if (ref.bank == PP::kChannelPresets && ref.index >= 0 && ref.index < int(presets::channelPresets().size()))
     {
@@ -309,9 +310,10 @@ bool PluginEditor::presetChanged() const
         Kit k = now;
         k.channels[0] = p.params;
         k.velocityCurve[0] = p.velocityCurve;
-        return !sameSound(now, k, false);
+        k.channelNames[0] = p.channelName;
+        return !sameKit(now, k, false);
     }
-    return !sameSound(now, proc_.baselineKit(), true);
+    return !sameKit(now, proc_.baselineKit(), true);
 }
 
 void PluginEditor::loadBankKit(int bank, int index)
@@ -332,7 +334,7 @@ void PluginEditor::loadBankKit(int bank, int index)
 void PluginEditor::loadChannelPreset(int ch, int index)
 {
     const auto& p = presets::channelPresets()[size_t(index)];
-    proc_.undoable([&] { proc_.loadChannel(ch, p.params, p.velocityCurve); });
+    proc_.undoable([&] { proc_.loadChannel(ch, p.params, p.velocityCurve, true, p.channelName); });
     if (PP::kSingle)
         proc_.setPresetRef({ PP::kChannelPresets, index });
 }
@@ -415,7 +417,7 @@ void PluginEditor::showPresetMenu(juce::Component* target)
         menu.addSeparator();
         menu.addItem("Init sound", [this]
         {
-            proc_.undoable([this] { proc_.loadChannel(0, syd::ChannelParams {}, 0); });
+            proc_.undoable([this] { proc_.loadChannel(0, syd::ChannelParams {}, 0, true, juce::String()); });
             proc_.setPresetRef({});
         });
         popup(menu, target);
@@ -471,7 +473,7 @@ void PluginEditor::showMainMenu(juce::Component* target)
         menu.addSubMenu("Channel presets", channelPresetItems(0));
         menu.addItem("Init sound", [this]
         {
-            proc_.undoable([this] { proc_.loadChannel(0, syd::ChannelParams {}, 0); });
+            proc_.undoable([this] { proc_.loadChannel(0, syd::ChannelParams {}, 0, true, juce::String()); });
             proc_.setPresetRef({});
         });
     }
@@ -505,16 +507,28 @@ void PluginEditor::showMainMenu(juce::Component* target)
 void PluginEditor::showChannelMenu(int ch, juce::Component* target)
 {
     juce::PopupMenu m;
-    m.addSectionHeader("Channel " + juce::String(ch + 1));
-    m.addItem("Show channel " + juce::String(ch + 1), [this, ch] { showPage(ch + 1); });
+    const auto name = proc_.channelName(ch).toUpperCase();
+    m.addSectionHeader("Channel " + juce::String(ch + 1) + (name.isNotEmpty() ? " " + ui::kDot + " " + name : juce::String()));
+    if (page_ != ch + 1)
+        m.addItem("Show channel " + juce::String(ch + 1), [this, ch] { showPage(ch + 1); });
     m.addItem("Play", [this, ch] { proc_.audition(ch); });
+    m.addItem("Rename channel...", [this, ch] { renameChannel(ch); });
     m.addSeparator();
     m.addSubMenu("Channel presets", channelPresetItems(ch));
-    m.addItem("Random channel", [this, ch] { randomChannel(ch); });
+    m.addItem(PP::kSingle ? "Random sound" : "Random channel", [this, ch] { randomChannel(ch); });
     m.addItem("Copy channel", [this, ch] { copyChannel(ch); });
     m.addItem("Paste channel", [this, ch] { pasteChannel(ch); });
-    m.addItem("Init channel", [this, ch] { proc_.undoable([this, ch] { proc_.loadChannel(ch, syd::ChannelParams {}, 0, false); }); });
+    m.addItem("Init channel", [this, ch]
+    { proc_.undoable([this, ch] { proc_.loadChannel(ch, syd::ChannelParams {}, 0, false, juce::String()); }); });
     popup(m, target);
+}
+
+void PluginEditor::renameChannel(int ch)
+{
+    if (page_ == 0 && content_->kit != nullptr)
+        content_->kit->startRename(ch);
+    else if (ch >= 0 && ch < int(content_->channels.size()))
+        content_->channels[size_t(ch)]->startRename();
 }
 
 //==============================================================================
@@ -540,7 +554,7 @@ void PluginEditor::copyChannel(int ch)
     const auto kit = proc_.currentKit();
     auto* o = new juce::DynamicObject();
     o->setProperty("format", "Syd Drums channel");
-    o->setProperty("channel", Kit::channelToVar(kit.channels[size_t(ch)], kit.velocityCurve[size_t(ch)]));
+    o->setProperty("channel", Kit::channelToVar(kit.channels[size_t(ch)], kit.velocityCurve[size_t(ch)], kit.channelNames[size_t(ch)]));
     juce::SystemClipboard::copyTextToClipboard(juce::JSON::toString(juce::var(o), true));
 }
 
@@ -551,8 +565,9 @@ void PluginEditor::pasteChannel(int ch)
         return;
     syd::ChannelParams sound;
     int curve = 0;
-    Kit::channelFromVar(v["channel"], sound, curve);
-    proc_.undoable([&] { proc_.loadChannel(ch, sound, curve, false); });
+    juce::String name;
+    Kit::channelFromVar(v["channel"], sound, curve, name);
+    proc_.undoable([&] { proc_.loadChannel(ch, sound, curve, false, name); });
 }
 
 //==============================================================================

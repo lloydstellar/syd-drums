@@ -527,6 +527,44 @@ juce::String Header::getTooltip()
 }
 
 //==============================================================================
+void NameEntry::open(juce::Component& parent, juce::Rectangle<int> area, float fontPx, Context& ctx, int ch)
+{
+    editor_ = std::make_unique<juce::TextEditor>();
+    editor_->setBounds(area.withHeight(juce::jmax(area.getHeight(), 22)));
+    editor_->setFont(label(fontPx, true, 0.08f));
+    editor_->setJustification(juce::Justification::centredLeft);
+    editor_->setIndents(4, 0);
+    editor_->setBorder({ 1, 1, 1, 1 });
+    editor_->setInputRestrictions(Kit::kMaxChannelName);
+    editor_->setText(ctx.proc.channelName(ch), false);
+    editor_->selectAll();
+    editor_->setTooltip("Up to 16 characters. Enter keeps it, Escape cancels, empty shows the wave");
+    auto* editor = editor_.get();
+    auto close = [this, editor, &ctx, ch, safe = juce::Component::SafePointer<juce::Component>(&parent)](bool commit)
+    {
+        if (safe == nullptr || editor_.get() != editor || !editor->isVisible())
+            return;
+        editor->setVisible(false);
+        if (commit)
+        {
+            const auto text = editor->getText();
+            ctx.proc.undoable([&] { ctx.proc.setChannelName(ch, text); });
+        }
+        juce::MessageManager::callAsync([this, editor, safe]
+        {
+            if (safe != nullptr && editor_.get() == editor)
+                editor_.reset();
+        });
+        safe->repaint();
+    };
+    editor_->onReturnKey = [close] { close(true); };
+    editor_->onEscapeKey = [close] { close(false); };
+    editor_->onFocusLost = [close] { close(true); };
+    parent.addAndMakeVisible(*editor_);
+    editor_->grabKeyboardFocus();
+}
+
+//==============================================================================
 KitColumn::KitColumn(Context& ctx, Actions& actions, int ch)
     : ctx_(ctx), actions_(actions), ch_(ch), mute_(ctx, ch, syd::host::kMute, "M"), solo_(ctx, ch, syd::host::kSolo, "S"),
       group_(ctx, ch, int(P::MuteGroup), "GROUP"), level_(ctx, ch, int(P::Level)), pan_(ctx, ch, int(P::Pan)), bar_(ctx, ch)
@@ -587,19 +625,36 @@ void KitColumn::paint(juce::Graphics& g)
         g.setColour(colour::white);
         g.fillRect(0, 0, getWidth(), 6);
     }
-    drawNumeral(g, juce::String(ch_ + 1), 12.0f, 98.0f, 92.0f, muted ? colour::mutedNumeral : colour::white);
-    // the head row reads as a value: wave code in Michroma, full name, MIDI note
+    const auto numeral = juce::String(ch_ + 1);
+    drawNumeral(g, numeral, 12.0f, 98.0f, 92.0f, muted ? colour::mutedNumeral : colour::white);
     const int wave = ctx_.value(ch_, int(P::ToneWave));
     const auto code = uitext::waveCode(wave), name = uitext::waveName(wave);
     const auto note = uitext::noteName(ctx_.proc.setup(PP::kMidiNote, ch_));
     const auto noteFont = label(20.0f, false, 0.08f);
     const float noteW = textWidth(noteFont, note) + 2.0f;
-    // wave read-out one step smaller in pale red, the note in white with a clear gap before it
-    const auto codeFont = display(14.0f);
-    const float codeW = textWidth(codeFont, code) + 6.0f;
-    g.setColour(colour::pale);
-    drawText(g, code, { 14.0f, 112.0f, codeW, 22.0f }, codeFont);
-    drawText(g, name, { 14.0f + codeW, 111.0f, float(getWidth()) - 28.0f - noteW - 14.0f - codeW, 22.0f }, label(16.0f, true, 0.05f));
+    const auto channelName = ctx_.proc.channelName(ch_).toUpperCase();
+    if (channelName.isNotEmpty())
+    {
+        // the head row of the sketch: the channel name, the note at the right; the wave moves
+        // to two small pale lines beside the numeral, level with its top
+        g.setColour(colour::white);
+        drawText(g, channelName, nameArea(), label(20.0f, true, 0.08f));
+        const float x0 = 12.0f + textWidth(display(92.0f, -0.02f), numeral) + 10.0f, x1 = float(getWidth()) - 14.0f;
+        g.setColour(colour::pale);
+        drawText(g, code, { x0, 26.0f, x1 - x0, 16.0f }, display(12.0f), juce::Justification::centredRight);
+        drawText(g, name, { x0, 43.0f, x1 - x0, 16.0f }, label(13.0f, false, 0.05f), juce::Justification::centredRight);
+    }
+    else
+    {
+        // no name: the head row reads as a value, wave code in Michroma and full name one step
+        // smaller in pale red
+        const auto codeFont = display(14.0f);
+        const float codeW = textWidth(codeFont, code) + 6.0f;
+        g.setColour(colour::pale);
+        drawText(g, code, { 14.0f, 112.0f, codeW, 22.0f }, codeFont);
+        drawText(g, name, { 14.0f + codeW, 111.0f, float(getWidth()) - 28.0f - noteW - 14.0f - codeW, 22.0f }, label(16.0f, true, 0.05f));
+    }
+    // the note in white with a clear gap before it
     g.setColour(colour::white);
     drawText(g, note, { float(getWidth()) - 14.0f - noteW, 110.0f, noteW, 22.0f }, noteFont, juce::Justification::centredRight);
     if (const auto tag = ctx_.tag(ch_); tag.isNotEmpty())
@@ -607,20 +662,62 @@ void KitColumn::paint(juce::Graphics& g)
                 muted ? colour::deep : colour::red, tag != "SILENT");
 }
 
+juce::Rectangle<float> KitColumn::nameArea() const
+{
+    const auto note = uitext::noteName(ctx_.proc.setup(PP::kMidiNote, ch_));
+    const float noteW = textWidth(label(20.0f, false, 0.08f), note) + 2.0f;
+    return { 14.0f, 110.0f, float(getWidth()) - 28.0f - noteW - 10.0f, 24.0f };
+}
+
 void KitColumn::mouseUp(const juce::MouseEvent& e)
 {
-    if (e.mouseWasDraggedSinceMouseDown() || e.position.y > 134.0f)
+    if (e.mouseWasDraggedSinceMouseDown() || e.position.y > 134.0f || entry_.isOpen())
         return;
     if (e.mods.isPopupMenu())
+    {
         actions_.channelMenu(ch_, this);
-    else
+        return;
+    }
+    if (e.getNumberOfClicks() > 1)
+        return;
+    if (!nameArea().contains(e.position))
+    {
         actions_.selectPage(ch_ + 1);
+        return;
+    }
+    // on the name a double-click renames, so the click opens the channel only after the
+    // double-click time has passed without a second click
+    const int token = ++clickToken_;
+    juce::Timer::callAfterDelay(juce::MouseEvent::getDoubleClickTimeout(), [safe = SafePointer<KitColumn>(this), token]
+    {
+        if (safe != nullptr && safe->clickToken_ == token && !safe->entry_.isOpen())
+            safe->actions_.selectPage(safe->ch_ + 1);
+    });
+}
+
+void KitColumn::mouseDoubleClick(const juce::MouseEvent& e)
+{
+    if (!e.mods.isPopupMenu() && nameArea().contains(e.position))
+        startRename();
+}
+
+void KitColumn::startRename()
+{
+    ++clickToken_; // a pending click no longer opens the channel
+    entry_.open(*this, nameArea().toNearestInt().expanded(4, 1), 20.0f, ctx_, ch_);
+}
+
+juce::String KitColumn::getTooltip()
+{
+    if (nameArea().contains(getMouseXYRelative().toFloat()))
+        return "Click: show channel " + juce::String(ch_ + 1) + ". Double-click: rename it";
+    return {};
 }
 
 void KitColumn::refresh()
 {
     const bool m = ctx_.muted(ch_);
-    const auto n = waveNameOf(ctx_, ch_) + (ctx_.hitLit(ch_) ? "*" : "");
+    const auto n = ctx_.proc.channelName(ch_) + "|" + waveNameOf(ctx_, ch_) + (ctx_.hitLit(ch_) ? "*" : "");
     const auto note = uitext::noteName(ctx_.proc.setup(PP::kMidiNote, ch_)) + ctx_.tag(ch_);
     if (m != shownMuted_ || n != shownName_ || note != shownNote_)
     {
@@ -696,6 +793,12 @@ void KitPage::refresh()
     redo_.repaint();
     for (auto& c : columns_)
         c->refresh();
+}
+
+void KitPage::startRename(int ch)
+{
+    if (ch >= 0 && ch < int(columns_.size()))
+        columns_[size_t(ch)]->startRename();
 }
 
 //==============================================================================
@@ -980,8 +1083,10 @@ void ChannelPage::paint(juce::Graphics& g)
     g.setColour(colour::hairline);
     g.fillRect(259, 2, 1, getHeight() - 2);
 
-    // side
-    const auto name = waveNameOf(ctx_, ch_);
+    // side: the channel name, or the wave when it has none
+    auto name = ctx_.proc.channelName(ch_).toUpperCase();
+    if (name.isEmpty())
+        name = waveNameOf(ctx_, ch_);
     if (ctx_.hitLit(ch_)) // a hit lights the top edge of the side column, as on the KIT page
     {
         g.setColour(colour::white);
@@ -1004,7 +1109,7 @@ void ChannelPage::paint(juce::Graphics& g)
         drawNumeral(g, code, 24.0f, 124.0f, px, colour::white);
     }
     g.setColour(colour::white);
-    drawText(g, name, { 28.0f, 136.0f, 204.0f, 26.0f }, label(24.0f, true, 0.08f));
+    drawText(g, name, nameArea(), label(24.0f, true, 0.08f));
     g.setColour(colour::pale.withAlpha(0.6f));
     drawText(g, kDot, { float(copy_.getRight()), float(copy_.getY()), 16.0f, 18.0f }, label(14.0f), juce::Justification::centred);
     drawText(g, kDot, { float(undo_.getRight()), float(undo_.getY()), 16.0f, 18.0f }, label(14.0f), juce::Justification::centred);
@@ -1057,7 +1162,7 @@ void ChannelPage::refresh()
     undo_.repaint();
     redo_.repaint();
     const bool m = ctx_.muted(ch_);
-    const auto n = waveNameOf(ctx_, ch_) + ctx_.tag(ch_) + (ctx_.hitLit(ch_) ? "*" : "");
+    const auto n = ctx_.proc.channelName(ch_) + "|" + waveNameOf(ctx_, ch_) + ctx_.tag(ch_) + (ctx_.hitLit(ch_) ? "*" : "");
     const int sync = ctx_.value(-1, syd::host::kEchoSync);
     auto* div = ctx_.param(-1, syd::host::kEchoDivision);
     auto* tempo = ctx_.param(-1, syd::host::kEchoTempo);
@@ -1069,6 +1174,27 @@ void ChannelPage::refresh()
         shownEcho_ = echo;
         repaint();
     }
+}
+
+void ChannelPage::mouseUp(const juce::MouseEvent& e)
+{
+    if (e.mods.isPopupMenu() && !e.mouseWasDraggedSinceMouseDown() && nameArea().contains(e.position) && !entry_.isOpen())
+        actions_.channelMenu(ch_, this);
+}
+
+void ChannelPage::mouseDoubleClick(const juce::MouseEvent& e)
+{
+    if (!e.mods.isPopupMenu() && nameArea().contains(e.position))
+        startRename();
+}
+
+void ChannelPage::startRename() { entry_.open(*this, nameArea().toNearestInt().expanded(4, 2), 24.0f, ctx_, ch_); }
+
+juce::String ChannelPage::getTooltip()
+{
+    if (nameArea().contains(getMouseXYRelative().toFloat()))
+        return "Double-click to rename the channel";
+    return {};
 }
 
 //==============================================================================

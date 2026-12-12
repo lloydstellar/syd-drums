@@ -464,6 +464,7 @@ PluginProcessor::Snapshot PluginProcessor::snapshot() const
     for (int ch = 0; ch < syd::kNumChannels; ++ch)
         s.velocityCurve[size_t(ch)] = setup(kVelocityCurve, ch);
     s.kitName = kitName_;
+    s.channelNames = channelNames_;
     return s;
 }
 
@@ -477,6 +478,7 @@ void PluginProcessor::restore(const Snapshot& s)
     for (int ch = 0; ch < kChannels; ++ch)
         setSetup(kVelocityCurve, ch, s.velocityCurve[size_t(ch)]);
     kitName_ = s.kitName;
+    channelNames_ = s.channelNames;
     endStateChange();
     updateHostDisplay(ChangeDetails().withNonParameterStateChanged(true));
 }
@@ -552,12 +554,16 @@ void PluginProcessor::loadKit(const Kit& kit)
     }
     setParamValue(echoTempo_, kit.echoTempo);
     kitName_ = kit.name;
+    channelNames_ = {};
+    for (int ch = 0; ch < kChannels; ++ch)
+        channelNames_[size_t(ch)] = Kit::cleanChannelName(kit.channelNames[size_t(ch)]);
     endStateChange();
     baselineKit_ = currentKit();
     updateHostDisplay(ChangeDetails().withNonParameterStateChanged(true));
 }
 
-void PluginProcessor::loadChannel(int ch, const syd::ChannelParams& sound, int velocityCurve, bool asPreset)
+void PluginProcessor::loadChannel(int ch, const syd::ChannelParams& sound, int velocityCurve, bool asPreset,
+                                  std::optional<juce::String> name)
 {
     if (ch < 0 || ch >= kChannels)
         return;
@@ -566,6 +572,8 @@ void PluginProcessor::loadChannel(int ch, const syd::ChannelParams& sound, int v
         if (info.id != syd::Param::EchoBpm)
             setParamValue(storedParam(ch, info.id), sound[info.id]);
     setSetup(kVelocityCurve, ch, velocityCurve);
+    if (name.has_value())
+        channelNames_[size_t(ch)] = Kit::cleanChannelName(*name);
     endStateChange();
     if (kSingle && asPreset)
         baselineKit_ = currentKit(); // in Syd Drums Single a channel preset is the preset
@@ -582,12 +590,29 @@ Kit PluginProcessor::currentKit() const
             if (info.id != syd::Param::EchoBpm)
                 kit.channels[size_t(ch)][info.id] = paramInt(storedParam(ch, info.id));
         kit.velocityCurve[size_t(ch)] = setup(kVelocityCurve, ch);
+        kit.channelNames[size_t(ch)] = channelNames_[size_t(ch)];
     }
     kit.echoTempo = paramInt(echoTempo_);
     return kit;
 }
 
 juce::String PluginProcessor::kitName() const { return kitName_; }
+
+juce::String PluginProcessor::channelName(int ch) const
+{
+    return ch >= 0 && ch < kChannels ? channelNames_[size_t(ch)] : juce::String();
+}
+
+void PluginProcessor::setChannelName(int ch, const juce::String& name)
+{
+    if (ch < 0 || ch >= kChannels)
+        return;
+    const auto n = Kit::cleanChannelName(name);
+    if (n == channelNames_[size_t(ch)])
+        return;
+    channelNames_[size_t(ch)] = n;
+    updateHostDisplay(ChangeDetails().withNonParameterStateChanged(true));
+}
 
 void PluginProcessor::getStateInformation(juce::MemoryBlock& destData)
 {
@@ -612,6 +637,8 @@ void PluginProcessor::getStateInformation(juce::MemoryBlock& destData)
         c.setProperty("chromaticChannel", setup(kChromaticChannel, ch), nullptr);
         if (!kSingle)
             c.setProperty("output", setup(kOutput, ch), nullptr);
+        if (channelNames_[size_t(ch)].isNotEmpty())
+            c.setProperty("name", channelNames_[size_t(ch)], nullptr);
         setupTree.appendChild(c, nullptr);
     }
     state.appendChild(setupTree, nullptr);
@@ -637,6 +664,7 @@ void PluginProcessor::setStateInformation(const void* data, int sizeInBytes)
 
     beginStateChange();
     params.replaceState(tree);
+    channelNames_ = {}; // a state without names (older versions) has empty ones
     if (setupTree.isValid())
     {
         setMidiChannel(setupTree.getProperty("midiChannel", 0));
@@ -650,6 +678,7 @@ void PluginProcessor::setStateInformation(const void* data, int sizeInBytes)
             setSetup(kChromatic, ch, c.getProperty("chromatic", 0));
             setSetup(kChromaticChannel, ch, c.getProperty("chromaticChannel", ch + 1));
             setSetup(kOutput, ch, c.getProperty("output", 0));
+            channelNames_[size_t(ch)] = Kit::cleanChannelName(c.getProperty("name", "").toString());
         }
     }
     kitName_ = name;

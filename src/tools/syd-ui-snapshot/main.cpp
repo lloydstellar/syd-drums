@@ -5,6 +5,7 @@
 //       --width W    editor width in logical pixels (default 1440; 1100 is a laptop size)
 //       --mute N     mute channel N (1..6) first
 //       --solo N     solo channel N (1..6) first
+//       --noname N   clear channel N's name (1..6), to show the wave in its place
 //       --hover      show a hovered control with its tooltip
 //   syd-ui-snapshot --selftest                  parameters, state, kit load, block-size independence
 //
@@ -14,11 +15,15 @@
 #include "PluginProcessor.h"
 #include "Presets.h"
 #include "Randomizer.h"
+#if !SYD_SINGLE
+#include "UserBank.h"
+#endif
 
 #include <juce_gui_extra/juce_gui_extra.h>
 
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <set>
 
 namespace
@@ -130,6 +135,7 @@ int selfTest()
     proc.setSetup(PluginProcessor::kMidiNote, 0, 50);
     proc.setSetup(PluginProcessor::kOutput, 0, 4);
     proc.setMidiChannel(10);
+    proc.setChannelName(0, "  Low Kick\t"); // stored trimmed, without the tab, as typed
     juce::MemoryBlock state;
     proc.getStateInformation(state);
     {
@@ -141,9 +147,38 @@ int selfTest()
         if (!PluginProcessor::kSingle)
             same = same && other.setup(PluginProcessor::kOutput, 0) == 4;
         check(same, "state round trip (parameters and setup)");
+        check(other.channelName(0) == "Low Kick" && other.channelName(1).isEmpty(),
+              "state round trip keeps the channel name as typed");
         juce::MemoryBlock again;
         other.getStateInformation(again);
         check(again == state, "state is stable over a second round trip");
+
+        // a state from before channel names: names come back empty, the rest loads
+        auto xml = juce::AudioProcessor::getXmlFromBinary(state.getData(), int(state.getSize()));
+        if (auto* setupXml = xml != nullptr ? xml->getChildByName("SETUP") : nullptr)
+            for (auto* c : setupXml->getChildIterator())
+                c->removeAttribute("name");
+        juce::MemoryBlock old;
+        juce::AudioProcessor::copyXmlToBinary(*xml, old);
+        other.setChannelName(0, "SOMETHING");
+        other.setStateInformation(old.getData(), int(old.getSize()));
+        check(other.channelName(0).isEmpty() && getParam(other, pitchId) == 77, "a state without channel names loads with empty names");
+    }
+
+    // renaming: one undo step, cleaned and limited to 16 characters
+    {
+        PluginProcessor p;
+        p.undoable([&] { p.setChannelName(0, "Snare with a very long name"); });
+        check(p.channelName(0) == "Snare with a ver" && p.canUndo(), "a rename is one undo step, cut to 16 characters");
+        p.undoable([&] { p.setChannelName(0, p.channelName(0)); });
+        p.undo();
+        check(p.channelName(0).isEmpty() && !p.canUndo(), "undo of a rename restores the empty name (no step for an unchanged name)");
+        p.redo();
+        juce::Random rng(5);
+        p.undoable([&] { p.loadChannel(0, randomizer::channel(p.currentKit().channels[0], rng), 0, false); });
+        check(p.channelName(0) == "Snare with a ver", "a randomizer step keeps the channel name");
+        p.undoable([&] { p.setChannelName(0, "   "); });
+        check(p.channelName(0).isEmpty(), "an empty name clears it");
     }
 
     // kit load: every kit value arrives, the setup stays
@@ -152,6 +187,7 @@ int selfTest()
         kit.name = "TEST KIT";
         for (int ch = 0; ch < syd::kNumChannels; ++ch)
         {
+            kit.channelNames[size_t(ch)] = ch == 2 ? juce::String() : "Drum " + juce::String(ch + 1);
             kit.channels[size_t(ch)][syd::Param::TonePitch] = 100 + ch;
             kit.channels[size_t(ch)][syd::Param::ToneWave] = 3 + ch;
             kit.channels[size_t(ch)][syd::Param::Level] = 40 - ch;
@@ -165,12 +201,24 @@ int selfTest()
             {
                 back.channels[size_t(ch)] = kit.channels[size_t(ch)];
                 back.velocityCurve[size_t(ch)] = kit.velocityCurve[size_t(ch)];
+                back.channelNames[size_t(ch)] = kit.channelNames[size_t(ch)];
             }
-        check(back == kit, "kit load and read back");
+        check(back == kit, "kit load and read back (channel names included)");
         check(proc.setup(PluginProcessor::kMidiNote, 0) == 50 && proc.midiChannel() == 10, "a kit load leaves the MIDI setup alone");
         const auto json = juce::JSON::toString(kit.toVar());
         const auto parsed = Kit::fromVar(juce::JSON::parse(json));
-        check(parsed.has_value() && *parsed == kit, "kit JSON round trip");
+        check(parsed.has_value() && *parsed == kit, "kit JSON round trip (channel names included)");
+        {
+            // a kit from before channel names (a USER bank slot of an older version)
+            auto v = kit.toVar();
+            for (auto& c : *v["channels"].getArray())
+                c.getDynamicObject()->removeProperty("name");
+            const auto oldKit = Kit::fromVar(juce::JSON::parse(juce::JSON::toString(v)));
+            bool empty = oldKit.has_value();
+            for (int ch = 0; empty && ch < syd::kNumChannels; ++ch)
+                empty = oldKit->channelNames[size_t(ch)].isEmpty() && oldKit->channels[size_t(ch)][syd::Param::TonePitch] == 100 + ch;
+            check(empty, "a kit without channel names loads with empty names");
+        }
 
         // import path: an .nd2p written by the core, parsed and loaded as a kit
         syd::Program program;
@@ -181,6 +229,8 @@ int selfTest()
         check(r.ok && r.warnings.empty() && imported.echoTempo == 321
                   && imported.channels[0][syd::Param::TonePitch] == 100 && imported.channels[5][syd::Param::ToneWave] == 8,
               ".nd2p import keeps the values and takes the echo tempo");
+        check(std::all_of(imported.channelNames.begin(), imported.channelNames.end(), [](const auto& n) { return n.isEmpty(); }),
+              ".nd2p import has no channel names");
         proc.loadKit(imported);
         check(proc.currentKit().echoTempo == 321 && proc.kitName() == "IMPORTED", "imported kit loads");
     }
@@ -194,6 +244,7 @@ int selfTest()
             {
                 back.channels[size_t(ch)] = kit.channels[size_t(ch)];
                 back.velocityCurve[size_t(ch)] = kit.velocityCurve[size_t(ch)];
+                back.channelNames[size_t(ch)] = kit.channelNames[size_t(ch)];
             }
             return back;
         };
@@ -201,15 +252,23 @@ int selfTest()
         for (const auto& bank : presets::kitBanks())
         {
             std::set<juce::String> names;
-            bool same = true;
+            bool same = true, channelNames = true;
             for (const auto& e : bank.kits)
             {
                 names.insert(e.kit.name);
+                std::set<juce::String> inKit;
+                for (const auto& n : e.kit.channelNames)
+                {
+                    channelNames = channelNames && n.isNotEmpty() && n.length() <= Kit::kMaxChannelName;
+                    inKit.insert(n);
+                }
+                channelNames = channelNames && inKit.size() == e.kit.channelNames.size();
                 proc.loadKit(e.kit);
                 same = same && readBack(e.kit) == e.kit;
             }
             check(!bank.kits.empty() && names.size() == bank.kits.size(),
                   bank.name + " bank: " + juce::String(int(bank.kits.size())) + " kits with unique names");
+            check(channelNames, bank.name + " bank: every channel has a name, unique within its kit");
             check(same, bank.name + " bank: every kit loads and reads back unchanged");
             if (bank.name == "FACTORY")
                 factory = bank.kits.size() == 200;
@@ -223,8 +282,9 @@ int selfTest()
         for (const auto& p : list)
         {
             names.insert(p.name);
-            proc.loadChannel(ch, p.params, p.velocityCurve);
+            proc.loadChannel(ch, p.params, p.velocityCurve, true, p.channelName);
             const auto kit = proc.currentKit();
+            same = same && p.channelName.isNotEmpty() && kit.channelNames[size_t(ch)] == p.channelName;
             for (const auto& info : syd::paramTable())
                 if (info.id != syd::Param::EchoBpm)
                     same = same && kit.channels[size_t(ch)][info.id] == p.params[info.id];
@@ -232,8 +292,50 @@ int selfTest()
         }
         check(!list.empty() && names.size() == list.size(),
               juce::String(int(list.size())) + " channel presets with unique names in " + juce::String(int(presets::channelCategories().size())) + " types");
-        check(same, "every channel preset loads unchanged");
+        check(same, "every channel preset loads unchanged, with its channel name");
     }
+
+#if !SYD_SINGLE
+    // USER bank with channel names, in a temporary HOME so the user's own bank stays untouched
+    {
+        const auto tmp = juce::File::getSpecialLocation(juce::File::tempDirectory).getNonexistentChildFile("syd-selftest-home", "");
+        tmp.createDirectory();
+        const char* home = std::getenv("HOME");
+        const std::string savedHome = home != nullptr ? home : "";
+        setenv("HOME", tmp.getFullPathName().toRawUTF8(), 1);
+        {
+            Kit k;
+            k.name = "NAMED";
+            k.channelNames = { "Kick", "", "Hat cl", "TOM 1", "Tom 2", "Zap!" };
+            k.channels[0][syd::Param::TonePitch] = 42;
+            UserBank bank;
+            bank.store(3, k);
+            UserBank again;
+            check(again.kit(3).channelNames == k.channelNames && again.kit(3).channels[0][syd::Param::TonePitch] == 42,
+                  "USER bank round trip keeps the channel names");
+
+            // a bank file from before channel names
+            auto v = k.toVar();
+            for (auto& c : *v["channels"].getArray())
+                c.getDynamicObject()->removeProperty("name");
+            auto* root = new juce::DynamicObject();
+            root->setProperty("format", "Syd Drums user bank");
+            root->setProperty("version", 1);
+            root->setProperty("slots", juce::Array<juce::var> { v });
+            UserBank::file().replaceWithText(juce::JSON::toString(juce::var(root)));
+            UserBank older;
+            const auto o = older.kit(0);
+            check(o.name == "NAMED" && o.channels[0][syd::Param::TonePitch] == 42
+                      && std::all_of(o.channelNames.begin(), o.channelNames.end(), [](const auto& n) { return n.isEmpty(); }),
+                  "an older USER bank file loads with empty channel names");
+        }
+        if (savedHome.empty())
+            unsetenv("HOME");
+        else
+            setenv("HOME", savedHome.c_str(), 1);
+        tmp.deleteRecursively();
+    }
+#endif
 
     // undo and redo of an edit, a randomizer step, audition
     {
@@ -301,7 +403,7 @@ int main(int argc, char** argv)
         return selfTest();
 
     float scale = 1.0f;
-    int page = 0, width = 1440, mute = 0, solo = 0;
+    int page = 0, width = 1440, mute = 0, solo = 0, noname = 0;
     bool hover = false;
     for (int i = 2; i < argc; ++i)
     {
@@ -314,6 +416,8 @@ int main(int argc, char** argv)
             mute = juce::String(argv[++i]).getIntValue();
         else if (a == "--solo" && i + 1 < argc)
             solo = juce::String(argv[++i]).getIntValue();
+        else if (a == "--noname" && i + 1 < argc)
+            noname = juce::String(argv[++i]).getIntValue();
         else if (a == "--hover")
             hover = true;
         else if (a.getFloatValue() > 0.0f)
@@ -326,7 +430,7 @@ int main(int argc, char** argv)
     if (PluginProcessor::kSingle && !presets::channelPresets().empty())
     {
         const auto& cp = presets::channelPresets().front();
-        proc.loadChannel(0, cp.params, cp.velocityCurve);
+        proc.loadChannel(0, cp.params, cp.velocityCurve, true, cp.channelName);
         proc.setPresetRef({ PluginProcessor::kChannelPresets, 0 });
     }
     else if (!presets::kitBanks().empty())
@@ -338,6 +442,8 @@ int main(int argc, char** argv)
         setParam(proc, "c" + juce::String(mute) + "_mute", 1);
     if (solo >= 1 && solo <= PluginProcessor::kChannels && !PluginProcessor::kSingle)
         setParam(proc, "c" + juce::String(solo) + "_solo", 1);
+    if (noname >= 1 && noname <= PluginProcessor::kChannels)
+        proc.setChannelName(noname - 1, {});
     juce::AudioBuffer<float> buffer(proc.getTotalNumOutputChannels(), 512);
     juce::MidiBuffer midi;
     midi.addEvent(juce::MidiMessage::noteOn(1, 36, juce::uint8(100)), 0);

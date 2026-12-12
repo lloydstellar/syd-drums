@@ -97,19 +97,38 @@ private:
     float wheelAccum_ = 0;
 };
 
-class KitColumn final : public juce::Component
+// The in-place entry for a channel name (decision 19): opened by a double-click on the name or
+// "Rename channel" in the channel menu. Enter keeps the text, Escape cancels, an empty text
+// clears the name; each rename is one undo step.
+class NameEntry
+{
+public:
+    void open(juce::Component& parent, juce::Rectangle<int> area, float fontPx, Context& ctx, int ch);
+    bool isOpen() const { return editor_ != nullptr && editor_->isVisible(); }
+
+private:
+    std::unique_ptr<juce::TextEditor> editor_;
+};
+
+class KitColumn final : public juce::Component, public juce::TooltipClient
 {
 public:
     KitColumn(Context& ctx, Actions& actions, int ch);
     void paint(juce::Graphics&) override;
     void resized() override;
     void mouseUp(const juce::MouseEvent&) override;
+    void mouseDoubleClick(const juce::MouseEvent&) override;
+    juce::String getTooltip() override;
     void refresh();
+    void startRename();
 
 private:
+    juce::Rectangle<float> nameArea() const; // the channel name (or wave) in the head row
     Context& ctx_;
     Actions& actions_;
     const int ch_;
+    NameEntry entry_;
+    int clickToken_ = 0; // a click on the name opens the channel only when no double-click follows
     ToggleBox mute_, solo_, group_;
     std::vector<std::unique_ptr<Knob>> knobs_;
     ValueText level_, pan_;
@@ -125,6 +144,7 @@ public:
     void paint(juce::Graphics&) override;
     void resized() override;
     void refresh();
+    void startRename(int ch);
 
 private:
     Context& ctx_;
@@ -150,15 +170,20 @@ public:
     float labelSize = 12.0f;
 };
 
-class ChannelPage final : public juce::Component
+class ChannelPage final : public juce::Component, public juce::TooltipClient
 {
 public:
     ChannelPage(Context& ctx, Actions& actions, int ch);
     void paint(juce::Graphics&) override;
     void resized() override;
+    void mouseUp(const juce::MouseEvent&) override;
+    void mouseDoubleClick(const juce::MouseEvent&) override;
+    juce::String getTooltip() override;
     void refresh();
+    void startRename();
 
 private:
+    juce::Rectangle<float> nameArea() const { return { 28.0f, 136.0f, 204.0f, 26.0f }; }
     Knob& knob(int target, float diameter = 54.0f);
     void block(juce::Graphics& g, juce::Rectangle<float> r, const juce::String& title, const juce::String& note) const;
 
@@ -177,7 +202,8 @@ private:
     ToneEnvelopeView tone_;
     NoiseEnvelopeView noise_;
     FilterCurveView filterCurve_;
-    bool shownMuted_ = false;
+    NameEntry entry_;
+    bool shownMuted_ = false, shownLit_ = false;
     juce::String shownName_, shownEcho_;
 };
 

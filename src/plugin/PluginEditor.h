@@ -63,6 +63,7 @@ private:
     void randomKit();
     void copyChannel(int ch);
     void pasteChannel(int ch);
+    void renameChannel(int ch); // opens the name entry on the KIT column or channel page
     void startUpdateCheck();
     void popup(juce::PopupMenu& menu, juce::Component* target, std::function<void(int)> callback = {});
 
