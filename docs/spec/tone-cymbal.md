@@ -92,7 +92,7 @@ T60 at Decay 0 is 14 ms; the other times are as in tone-common 5.3 and 5.4.
 
 ## 6. Retrigger (hit)
 
-In this order: Dec Lo weights; timbre envelope e = v if v >= e, else rs(W(e) + (W(v) >> 2)); Ac = A >>> n; A = v if v >= Ac, else rs(W(Ac) + (W(v) >> 2)); Ai = A; every filter state (lowpass, tp, z, w, p, q, r, v) arithmetic-shifted right by (n mod 16); n = 0; recompute. The amplitude is v itself, not v/8 as in the FM models; the "x 8" of the output stage restores the level. The square phases are not touched.
+In this order: Dec Lo weights; timbre envelope e = v if v >= e, else rs(W(e) + (W(v) >> 2)); Ac = A >>> n; A = v if v >= Ac, else rs(W(Ac) + (W(v) >> 2)); Ai = A; every filter state (lowpass, tp, z, w, p, q, r, v) arithmetic-shifted right by n (with n = 16 a state becomes 0, or -1 if it was negative, and Ac = 0); n = 0; recompute. The amplitude is v itself, not v/8 as in the FM models; the "x 8" of the output stage restores the level. The square phases are not touched.
 
 ## 7. Test expectations
 

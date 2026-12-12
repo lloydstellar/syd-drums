@@ -90,11 +90,12 @@ Kept as in the original, with an option (2026-12-12):
 
 Rule for every quirk (Erik, 2026-12-12): if it shapes the sound, keep it; if it is only a nuisance and you can't hear it in the sound, fix it.
 
-Three tone-model quirks checked against that rule, all kept because each changes what you hear:
+Two tone-model quirks checked against that rule, both kept because each changes what you hear:
 
-- **No random variation on a hit into a silent channel**: the per-hit variation grows as the previous sound decays, but once a channel has decayed by 96 dB or more the original applies none, so isolated hits in a sparse pattern all sound the same. That is how the unit sounded on such patterns.
 - **Faster Dec Lo on H1 and t1**: on these two waves the Dec Lo part of a linear decay runs twice as fast as on the other waves. It shapes their decay, and the factory presets were voiced with it.
 - **Punch threshold on retrigger (A2, A3, A6)**: on a fast retrigger the original scales the old punch part once more, which moves the point where the oscillator phase is reset. It changes how rolls and flams on these waves sound.
+
+A third item, "no random variation on a hit into a silent channel", is withdrawn (2026-12-12). It said that once a channel had decayed by 96 dB or more the original applied no per-hit variation, so isolated hits in a sparse pattern would all sound the same. That reading came from an error in the emulator we checked against: it wrapped a shift count of 16 to 0. With the chip maker's instruction semantics the original does vary such hits, fully: the variation grows as the previous sound decays (half depth after about 6 dB, practically full after 30 dB) and stays full for a channel that has gone silent. The same error made a fully decayed channel carry a phantom old level into the next hit and kept a decayed bend envelope from re-arming on a soft hit. The spec now follows the instruction semantics everywhere (spec README, gap 9).
 
 Correction lists: the five design curves without a closed formula (waveshaper, drive, makeup, EQ band gain, EQ high-Q frequencies) stay in the public spec as a fitted formula plus a short list of one-step corrections, so the engine matches the original bit for bit. The corrections are adjustments to our formula, not copied table values.
 

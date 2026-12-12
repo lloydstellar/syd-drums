@@ -171,7 +171,7 @@ The envelope always starts from its current value; it is never reset to 0. With 
 ```
 dV = (k * u16(m) + c) mod 2^32           u16(m): the mantissa read as unsigned
 V  = (V - dV) mod 2^32
-w  = m >> sh                             signed shift of the new mantissa
+w  = m >> sh                             signed shift of the new mantissa (sh = 16: 0, or -1 for m < 0)
 if dV >= 0 (as signed 32-bit):  segment end if thr > w        (falling)
 else:                           segment end if u16(w) > u16(thr)   (rising, unsigned compare)
 ```

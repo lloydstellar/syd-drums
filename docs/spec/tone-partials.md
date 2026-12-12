@@ -58,7 +58,7 @@ with a_k = a_k/32768 and t2 = T2/32768. The overtone-shift waves keep the fundam
 Inputs: velocity v, Timbre t, Timb Env te, the wave's strike amplitudes b_k (Q15, section 9), the block exponent n at the hit.
 
 1. **Open count.** Tb = min(32767, round(655.36 * t)) (exact); K = qmul(N - 1, Tb). For N = 16: Timbre 0: 0, 5: 2, 10: 3, 15: 4, 20: 6, 25: 8, 30: 9, 35: 11, 40: 12, 45: 13, 50: 15. Ties round to even: Timbre 5 gives 1.5 to 2, Timbre 25 gives 7.5 to 8 (P4: 6.5 to 6, H1: 0.5 to 0, so H1 counts 1 only from Timbre 26 up).
-2. **Random depth.** J = 32767 - (32767 >> (n mod 16)) (tone-common 11); H1: J = 0. J_1 = J >> 1, J_k = J for k >= 2. For each k = 1..N - 1, in order, one generator value r is drawn and q_k = qmul(J_k, r); the variation factor is F_k = (q_k >> 1) + 16384 (0.5 to 1.5 times 16384).
+2. **Random depth.** J = 32767 - (32767 >> n) (tone-common 11); H1: J = 0. J_1 = J >> 1, J_k = J for k >= 2. For each k = 1..N - 1, in order, one generator value r is drawn and q_k = qmul(J_k, r); the variation factor is F_k = (q_k >> 1) + 16384 (0.5 to 1.5 times 16384).
 3. **Partials up to K:** S_0 = b_0; S_k = rs((F_k·b_k) >> -1) for k = 1..K.
 4. **Partials above K (brightness):** tv = qmul(v, lin(te)).
    - tv > 8191: x = rs(((tv - 8192)·10923) >> -2); idx = qmul(x, 127) (0..127); rho = Roll[idx]. With run = 1.0 = (-1, 16384) and, for each k = K+1..N-1 in order, run = pf_mul(rho, run): S_k = rs((F_k·pf_apply(run, b_k)) >> -1).
@@ -394,7 +394,7 @@ N = 16, Spectra mode: overtone shift (kind 1), attenuation w1 = 0
 - H1 with any generator output: identical renders (J = 0).
 - Decay 25, Timbre 0, Timb Dec 0: partials 1 and up hit the floor 205, about 85 ms T60, while the fundamental rings 0.85 s.
 - Generator forced to r = 0: S_k = b_k for k <= K.
-- A hit with block exponent 16 (fully decayed channel) gets no random variation; n = 15 gets the full depth.
+- A hit with block exponent 15 or 16 (16: fully decayed channel) gets the full random depth; n = 0 gets none.
 
 ## 11. Remaining gaps
 

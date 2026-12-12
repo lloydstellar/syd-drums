@@ -65,7 +65,7 @@ All words are 16 bits. "Signed" and "unsigned" say how a word is read.
 | `lo(A)` | A mod 65536 |
 | `x ⊕ y`, `x ⊖ y` | 16-bit add and subtract with wrap-around, no saturation |
 | `|x|'` | one's-complement magnitude: x for x >= 0, -x - 1 for x < 0 |
-| `x >>> n` | logical right shift of the unsigned word x by (n mod 16) |
+| `x >>> n` | logical right shift of the unsigned word x by n; n = 16 gives 0 |
 | `(hi:lo)` | a 32-bit value; hi is the audible part of an envelope word, lo its fraction |
 | `mul32x16(R, g)` | 32-bit value R times a word g (g >= 0 wherever it is used): A = floor(2 * lo(R) * g / 2^16) + 2 * hi(R) * g, hi read signed |
 | `store32(A)` | the 32-bit value (ts(A) : lo(A)) |
@@ -179,7 +179,7 @@ Family rules applied when the Bend value or the wave changes:
 
 The bend envelope is a 32-bit value (eb : eblo) with its own exponent counter cb (0..16), so a long glide keeps 15-bit resolution.
 
-- **At a hit:** if v >= (eb >>> cb), then eb = v and cb = 0; otherwise nothing changes. Because the shift count is taken mod 16, a counter that has reached 16 compares v with the raw doubled word; a fully decayed envelope is then only re-armed by a velocity at least as large as that word.
+- **At a hit:** if v >= (eb >>> cb), then eb = v and cb = 0; otherwise nothing changes. Once cb has reached 16 the held value reads as 0, so every hit re-arms the envelope with its own velocity. (An earlier version of this spec said a fully decayed envelope was only re-armed by a velocity at least as large as the raw doubled word. That came from an error in the emulator the spec was checked against; the original re-arms on every such hit, so a soft hit after a long pause gets its full bend.)
 - **Every 32 samples:** exponential step of (eb : eblo) by k = BendCoef(Bend Time) (section 1.1), then Be = qmul(m, eb) and the increments of 3.3 are recomputed with s = min(cb + e - 10, 16).
 - **Every 256 samples:** if cb < 16 and eb < 16384: eb = 2 * eb (upper word only) and cb = cb + 1.
 
@@ -278,7 +278,7 @@ The earlier reading that r1/r2 amplitude decays run twice as long is wrong: thei
 
 ### 5.7 Block exponent
 
-Most models keep their amplitudes as 16-bit words that share one block exponent n (0..16). Every 256 samples (section 14), if n < 16 and every checked amplitude word is below 16384, the model doubles those words (16-bit shift, low words untouched), doubles its 32-bit linear decrements (shifted as a 40-bit value with the upper word saturating) and the filter states it lists, and increments n. The output stage shifts its sum right by n, so the sound is unchanged apart from rounding. At a hit the model reads its old amplitudes as word >>> n (or shifted in the accumulator), shifts filter states right by n, and sets n = 0. Which values take part, and whether the step runs in L mode, differs per model and is listed in each family file.
+Most models keep their amplitudes as 16-bit words that share one block exponent n (0..16). Every 256 samples (section 14), if n < 16 and every checked amplitude word is below 16384, the model doubles those words (16-bit shift, low words untouched), doubles its 32-bit linear decrements (shifted as a 40-bit value with the upper word saturating) and the filter states it lists, and increments n. The output stage shifts its sum right by n, so the sound is unchanged apart from rounding. At a hit the model reads its old amplitudes as word >>> n (or shifted in the accumulator), shifts filter states right by n (arithmetic), and sets n = 0. In a fully decayed channel (n = 16) every amplitude read with >>> comes out as 0 and every filter state becomes 0 (-1 for a state that was negative). Which values take part, and whether the step runs in L mode, differs per model and is listed in each family file.
 
 n is also the "how far has the previous sound decayed" measure of the random variation (section 11): n steps mean about n * 6 dB.
 
@@ -376,7 +376,7 @@ The partial bank, r1/r2, F3, F4 and C3 vary their partial or voice levels on eve
 
 The state is seeded at engine reset with a fixed non-zero value per channel (for example 0x12345678 + channel number * 0x9E3779B9, never 0), so offline renders repeat exactly.
 
-**Depth.** J = 32767 - (32767 >> (n mod 16)), with n the block exponent of section 5.7 at the hit. n = 0 (a hit right after another, and the first hit after reset) gives no variation, n = 15 the full depth. A fully decayed channel (n = 16) also gives J = 0, because the original's shift count wraps; that is the behaviour to match, so a hit into a channel that has decayed by 96 dB or more is never varied. Each varied level is formed as q = qmul(J', r) and then (q >> 1) + 16384 multiplies the nominal level, so the level ranges over 0.5 to 1.5 (or 0.75 to 1.25 for half depth) of nominal; the family files give J' and the exact product.
+**Depth.** J = 32767 - (32767 >> n), with n the block exponent of section 5.7 at the hit. n = 0 (a hit right after another, and the first hit after reset) gives no variation; n = 15 and n = 16 (a channel that has decayed by 90 dB or more) give the full depth. So isolated hits in a sparse pattern are varied as much as possible. (An earlier version of this spec gave J = 0 for n = 16. That came from an error in the emulator the spec was checked against, which wrapped the shift count; the original varies these hits fully.) Each varied level is formed as q = qmul(J', r) and then (q >> 1) + 16384 multiplies the nominal level, so the level ranges over 0.5 to 1.5 (or 0.75 to 1.25 for half depth) of nominal; the family files give J' and the exact product.
 
 **Draw count.** Every hit draws a fixed number of values whatever J is: partial bank N - 1 (also H1, whose depth is always 0), r1/r2 9, the FM stack waves 2 (also F2, whose depth is 0).
 

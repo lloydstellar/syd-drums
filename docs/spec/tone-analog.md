@@ -168,7 +168,7 @@ At a hit, in this order (A2 to A6):
 3. If v >= Dc: D = v, P = qmul(v, Pamt), old = rs(((Pc·Pamt) >> -1) + W(Dc), 2), new = rs(((v·Pamt) >> -1) + W(v), 2).
    Otherwise: D = rs(W(Dc) + (W(v) >> 2)), P = qmul(D, Pamt), old = rs(((W(P before the hit) >> -1) >> n) + W(Dc), 2), new = rs(((D·Pamt) >> -1) + W(D), 2).
    The peak values P0, D0 for the decrements become the new P and D. (In the first case the original scales the old punch part by Pamt once more; this only shifts the phase rule's threshold and is part of the behaviour.)
-4. Filter states arithmetic-shifted right by n (A5 also its highpass states); n = 0.
+4. Filter states arithmetic-shifted right by n (A5 also its highpass states); with n = 16 a state becomes 0, or -1 if it was negative. n = 0.
 5. Phase rule of the wave (below), then the decrements of section 6.
 
 Phase rules, with k = 2 * divf(old, new) taken as a 16-bit word and hi(x) = floor(x / 65536) of an unsigned product:
