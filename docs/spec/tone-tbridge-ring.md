@@ -105,7 +105,7 @@ In real terms y = LP4(2 * (sum/16) * (0.5 + sin(phm))) * 2 * G: ring modulation 
 
 **Hit.** In this order: random weights; Dec Lo weights; timbre envelope peak (v if v >= e, else rs(W(e) + (W(v) >> 2))) with the attack restarted; partial 0 by the sine-voice strike of tone-common 8.1 with w = w_0, Pamt p and the cap rs((32767·w_0 + 2·(p·32767)) >> 2), giving P and A_0; partials k = 1..9: N = rs(w_k·h), O = A_k >>> n, (ph_k, A_k) = merge_full(N, ph_k, O, 32767); the lowpass states arithmetic-shifted right by n (n = 16 leaves 0, or -1 for a negative state); n = 0; decrements.
 
-**Block exponent** (Fs/256): in both modes; checked words: the ten partial amplitudes (P is not checked but is doubled, so a large P can wrap); doubled decrements: P and the ten partials; doubled states: P and the four lowpass states.
+**Block exponent** (Fs/256): in both modes; checked words: the ten partial amplitudes and the first lowpass state (P is not checked but is doubled, so a large P can wrap); doubled decrements: P and the ten partials; doubled states: P and the four lowpass states.
 
 ## 6. Test expectations
 

@@ -95,7 +95,7 @@ Only the carrier phases are touched: each carrier merges its new target into its
 
 ## 6. Bend limit
 
-F1 to F6 never limit an upward bend apart from the increment clamp at 32767 (decision 10). C3 replaces a bend that would start above its limit by the limit itself (tone-common 3.4): Limit(i) = round(32 * (32768 / b_C3(i) - 1)) (exact), so the start frequency stays just below Fs/2. Syd Drums keeps this C3 behaviour.
+F1 to F6 never limit an upward bend apart from the increment clamp at 32767 (decision 10). C3 replaces a bend that would start above its limit by the limit itself (tone-common 3.4): Limit(i) = round(32 * (32768 / b_C3(i) - 1)) (exact), so the start frequency stays just below Fs/2. i is the Pitch parameter (chromatic offsets do not move the limit), and a Pitch write applies the limit again. Syd Drums keeps this C3 behaviour.
 
 ## 7. Test expectations
 

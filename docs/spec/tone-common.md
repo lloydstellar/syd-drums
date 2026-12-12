@@ -172,7 +172,7 @@ The pair is m = round(B * 32768 * 2^(e - 10)), with e chosen so that 16384 <= |m
 Family rules applied when the Bend value or the wave changes:
 
 - **C1, C2**: a positive mantissa is replaced by pf_mul((e, m), (0, 528)), that is B * 528/32768 = B / 62.06. The research note's "528/32768 times 2" counts the factor 2 of the fractional product, which the pseudo-float multiply removes. Down-bends are unchanged.
-- **C3**: if W(m) >> e exceeds W(Limit(i)) (i = pitch index of 3.1 at that moment), then (e, m) = (0, Limit(i)). Limit(i) = round(32 * (32768 / b_C3(i) - 1)) (exact), which caps the start frequency just below Fs/2.
+- **C3**: if W(m) >> e exceeds W(Limit(i)), then (e, m) = (0, Limit(i)). Limit(i) = round(32 * (32768 / b_C3(i) - 1)) (exact), which caps the start frequency just below Fs/2. Here i is the Pitch parameter itself, without the chromatic offset of 3.1, and the rule is applied again whenever Pitch is written, not only Bend and the wave (checked against the reference).
 - All other waves: no limit (decision 10; the original's limit for these waves never takes effect).
 
 ### 3.5 Bend envelope
