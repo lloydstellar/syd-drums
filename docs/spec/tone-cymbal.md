@@ -61,7 +61,12 @@ In real terms:
     c2(S) = round(5134.946 + 11.8 x + 19315.906 x^2 + 791.464 x^3 - 6050.954 x^4 + 1888.2 x^5)
     c3(S) = round(9347.446 - 23.276 x - 2430.844 x^2 - 698.693 x^3 - 163.486 x^4 - 124.815 x^5)
 
-Both are within 1 LSB of the original table (c2 off by one in 6 of 100 entries, c3 in 15). Response (pole frequency / peak frequency / Q / peak gain including the 0.1875):
+Both are within 1 LSB of the original table; with these one-step corrections to the rounded values they are exact (decision 8, "correction lists"):
+
+| | Spectra values with +1 | with -1 |
+|---|---|---|
+| c2 | 55, 57, 88, 90 | 77, 98 |
+| c3 | 7, 8, 14, 40, 46, 47, 89, 90, 92 | 23, 25, 68, 69, 77, 78 | Response (pole frequency / peak frequency / Q / peak gain including the 0.1875):
 
 | Spectra | 0 | 33 | 55 | 77 | 99 |
 |---|---|---|---|---|---|
@@ -103,5 +108,4 @@ In this order: Dec Lo weights; timbre envelope e = v if v >= e, else rs(W(e) + (
 
 ## 8. Remaining gaps
 
-- The resonator pairs (c2, c3) are fitted (section 4): at most 1 LSB off in 21 of 200 values, which changes the resonator output in its lowest bits for those Spectra values. No exact generator was found.
 - The lowest bit of mul32x16 results (tone-common G-C1).

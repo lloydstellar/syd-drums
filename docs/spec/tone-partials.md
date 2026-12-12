@@ -83,14 +83,21 @@ Inputs: Decay d, Dec Lo dl (on or OFF), Decay type, open count K, Timb Dec td.
 | 12..29 | (td - 12) / 18 | -1.852472, 5.328175, -3.784412, -5.294851, 0.368211, 29.869897, -49.388106, 32.597068, -8.047081 |
 | 30..50 | (td - 30) / 20 | -0.203455, 0.199036, -0.016791, 0.03437, -0.013189 |
 
-It is stored as two pseudo-floats: fR = 1/q with eR chosen so that 16384 <= mR = round(2^eR * 32768 / q) <= 32767, and fT = q with eT = -2 - eR and mT = min(32767, round(q * 2^eT * 32768)). This is a fit: mT is off by 1 in 21 of 51 entries and mR by up to 2 in 25 entries (tone-common gap G-C2).
+It is stored as two pseudo-floats: fR = 1/q with eR chosen so that 16384 <= mR = round(2^eR * 32768 / q) <= 32767, and fT = q with eT = -2 - eR and mT = min(32767, round(q * 2^eT * 32768)). The fit alone leaves mT off by 1 in 21 of 51 entries and mR by up to 2 in 25; these one-step corrections to the rounded mantissas make both tables exact (decision 8, "correction lists"):
 
-**Per-partial time words.** Entry 0 is the body of partial 0, entry k partial k. T0 = XI[d], R0 = LS[d]; with Dec Lo on, TL = XI[dl - 1], RL = LS[dl - 1] (envelopes.md section 2). Recomputed whenever a tone parameter changes:
+| | Timb Dec values with +1 | with -1 | with -2 |
+|---|---|---|---|
+| mT | 5, 10, 18, 22, 23, 27, 28, 31, 32, 40, 42 | 11, 15, 20, 25, 29, 30, 35, 37, 38, 47 | |
+| mR | 1, 2, 12, 19, 20, 25, 29, 30, 36 | 4, 5, 9, 13, 16, 17, 22, 23, 28, 31, 40, 41, 42, 44, 45 | 32 |
+
+The exponents eR and eT need no correction.
+
+**Per-partial time words.** Entry 0 is the body of partial 0, entry k partial k. T0 = XI[d], R0 = LS[d]; with Dec Lo on, TL = XI[dl - 1], RL = LS[dl - 1] (envelopes.md section 2). Recomputed with the decrements (tone-common.md 10):
 
 - entry 0: tidx = T0, tlo = TL, rdec = R0, rlo = RL;
 - partials 1..K: tidx = max(T0, 205), tlo = max(TL, 205), rdec = min(R0, 9021634), rlo = min(RL, 9021634);
 - partials k > K, in order: rt = pf_mul(fT, rt), rr = pf_mul(fR, rr) (both start at 1.0 = (-1, 16384), so rt = q^(k-K)); tidx = max(pf_apply(rt, T0), 205), tlo = max(pf_apply(rt, TL), 205); rdec = min(512 * (pf_apply(rr, x) mod 65536), 9021634) with x = (R0 >> 9) mod 65536 read as a signed word, and rlo the same from RL.
-- For a 14-partial wave (P4) the time entries 14 and 15, and the frequency steps a_14 and a_15 of tone-common 3.3, are not rewritten; they keep the values of an earlier wave (power-on values: time words 50, rates 2^31 - 1, frequency steps 0). Their amplitudes stay at 1 LSB after a merge (section 7), so this is about -90 dB, but it is needed for a bit-exact match.
+- For a 14-partial wave (P4) the time entries 14 and 15, and the frequency steps a_14 and a_15 of tone-common 3.3, are not rewritten; they keep the values of an earlier wave (power-on values in the original: time words 50, rates 2^31 - 1, frequency steps 0). Syd Drums creates its engine with the INIT program applied, as a program load does, so a fresh channel holds the INIT wave's (d1) words there; the comparison with the reference loads INIT into the reference first. Their amplitudes stay at 1 LSB after a merge (section 7), so this is about -90 dB, but it is needed for a bit-exact match.
 
 The x mask in the linear rate is a quirk of the original: for Decay 0 to 2 the upper partials' linear rates come out smaller than intended. It is part of the sound.
 
@@ -398,5 +405,4 @@ N = 16, Spectra mode: overtone shift (kind 1), attenuation w1 = 0
 
 ## 11. Remaining gaps
 
-- The Timb Dec factor q(td) is a fit (section 5, tone-common G-C2): a mantissa off by 1 or 2 changes an upper partial's time word by at most one step, so a render can differ in the lowest bits of upper partials whose decay is set by Timb Dec.
 - The lowest bit of mul32x16 and divf results rests on documented instruction behaviour (tone-common G-C1).

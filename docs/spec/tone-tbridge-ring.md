@@ -121,4 +121,3 @@ In real terms y = LP4(2 * (sum/16) * (0.5 + sin(phm))) * 2 * G: ring modulation 
 
 - **t1 sweep start (3x or 2x).** The start pitch of the t1 sweep depends on whether the unsigned multiply into the accumulator is shifted left in fractional mode (README gap 1). The reference assumes it is (start at 3x); the hardware is not available to check. All other effects of that detail are in the lowest bit.
 - The lowest bit of mul32x16 and divf results (tone-common G-C1).
-- The Timb Dec factor used for oscillator 2's decay is a fit (tone-common G-C2).

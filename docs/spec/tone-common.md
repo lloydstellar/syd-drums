@@ -267,6 +267,8 @@ Mixed quantities, with Td = XI[Decay], Tl = XI[Dec Lo - 1] and the family's rate
 
 Raw Dec Lo 0 only switches the weights; the Dec Lo table values keep the last non-OFF setting. The punch decay always uses Decay.
 
+Before the first hit both weights are 0, and until Dec Lo is set to a value other than OFF its table words are Tl = 0 and Rl = 2^31 - 1 (power-on state). Both only show in the decrements of a channel that has never been hit; the weights also use the trigger velocity v on a softer re-hit (not the soft re-hit peak that the noise envelope uses), checked against the reference.
+
 ### 5.6 Who updates where
 
 | Family | Envelope rate | Notes |
@@ -363,7 +365,7 @@ Mix 20 therefore gives 32766 and Mix 21..40 give 32767. G is written when the pa
 
 The Decay type flag is not changed, so the body keeps its type: E fades by 1/64 per tick (time constant 3.4 ms at Fs/2, 6.7 ms at Fs/4; -60 dB after 23 ms or 46 ms), L falls by 128 per tick (at most 13.4 ms from full scale at Fs/2, 26.9 ms at Fs/4). The punch part always falls linearly. Unlike the noise envelope there is no combined exponential plus linear term. The timbre envelope, the filters, the phases, the block exponent and t1's hold counters are untouched; the block-exponent step keeps running and doubles these decrements as usual. The next hit recomputes all decrements from the program values.
 
-**Live edits.** In the original the parameter handlers write the model's fields at once and call the model's recompute, so these act on a sounding note: Spectra, Pitch, Bend, Bend Time (next 32-sample update), Timbre, Timb Env and Timb Dec through the filter and index terms, Decay, Dec Lo and Decay type (decrements recomputed from the peak values and Dec Lo weights of the last hit), and the partial bank's per-partial decay table. Fixed at the hit: strike amplitudes, the partial bank's strike levels and random weights, the t1 crossfade weights, the Dec Lo weights, the punch share and the merged phases. In normal mode Syd Drums latches hit-shaping parameters at note start (README, reference mode item 5).
+**Live edits.** In the original the parameter handlers write the model's fields at once, so these act on a sounding note: Spectra, Pitch, Bend, Bend Time (next 32-sample update), Timbre, Timb Env and Timb Dec through the filter and index terms, and Decay type (read at the next tick). The handlers of Decay, Dec Lo (any value except OFF), Timbre and Timb Dec also call the model's recompute: all decrements and exponential coefficients are rebuilt from the peak values and Dec Lo weights of the last hit, together with the partial bank's per-partial decay table. This happens on every write, also when the value does not change. Decay type, Dec Lo OFF, Timb Env, Punch, Pitch, Spectra, Bend and Bend Time do not rebuild anything (checked against the reference). A rebuild after the block exponent has doubled the decrements (section 5.7) replaces them by their undoubled values, so the rest of that note decays more slowly; this is the original's behaviour and only happens in reference mode, where edits act on a sounding note. A Wave write re-enters the model even with the same wave. Fixed at the hit: strike amplitudes, the partial bank's strike levels and random weights, the t1 crossfade weights, the Dec Lo weights, the punch share and the merged phases. In normal mode Syd Drums latches hit-shaping parameters at note start (README, reference mode item 5).
 
 ## 11. Per-hit random variation
 
@@ -438,5 +440,4 @@ Within one frame the audio stage of every channel runs first (using the phases a
 ## 15. Remaining gaps (common)
 
 - **G-C1** Two details of the original's multiply and divide instructions are taken from documentation (README gap 1). In the tone models they change only the lowest bit of mul32x16 products and divf results, with one exception: the start pitch of the t1 sweep (3x under the reference's reading, 2x otherwise, tone-tbridge-ring.md 4).
-- **G-C2** The Timb Dec factor table used by the partial bank, H1 and t1 (tone-partials.md 5) is a fit, not exact: up to 1 LSB of its mantissa (21 of 51 entries) and 2 LSB for its reciprocal (25 entries). No closed formula was found; the curve has a sharp bend between Timb Dec 12 and 30.
-- **G-C3** The C1/C2 resonator pairs are fitted (tone-cymbal.md 4), at most 1 LSB off in 21 of 200 values.
+- **G-C2** (closed) The Timb Dec factor table (tone-partials.md 5) and **G-C3** (closed) the C1/C2 resonator pairs (tone-cymbal.md 4) are now exact: a fit plus a short list of one-step corrections each.
