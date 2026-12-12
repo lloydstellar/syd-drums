@@ -134,3 +134,19 @@ The randomizer is for people who don't know how to program this synth but want t
 
 Why: whether synth presets are protected by copyright is untested in court. Clavia hands out the factory banks for free, Thrift Store FM ships its ROM presets the same way, and tweaking the sounds would not make them safer, only worse.
 
+
+## 14. Interface details and mouse handling (2026-12-12)
+
+Input for the Impeccable designs (decision 5) and for building the real interface. Everything works with the mouse alone, because in a DAW the keyboard often belongs to the host.
+
+- **Link**: `lloydstellar.nl` in the bottom-right corner, opening the website.
+- **Knobs and sliders**: vertical drag changes the value; drag with Shift held for fine steps; the mouse wheel works too (with Shift for fine steps).
+- **Reset**: double-click a control to return it to its default value. Ctrl-click (Cmd-click on macOS) does the same, as in many other plugins.
+- **Exact values**: click the value read-out to type a number.
+- **Lists and switches** (wave, filter type, click type, distortion type and other stepped choices): drag up/down or use the mouse wheel to step through them; a click opens the full list to pick from directly.
+- **Preset browser**: drag up/down on the preset name or use the mouse wheel to step through presets, previous/next arrows next to it, a click opens the bank list.
+- **Right-click menu** on every control: reset to default, MIDI learn, copy and paste the value, plus the host's own automation entries where the host offers them.
+- **Hover**: a tooltip with the parameter's name, value and unit.
+- **Audition**: clicking a channel's hit light plays that channel at a medium velocity, so sounds can be tried without a MIDI clip.
+- **Channels**: copy and paste a whole channel, also between kits.
+- **Undo/redo** for edits and randomizer steps (decision 12).
