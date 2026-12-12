@@ -118,7 +118,8 @@ The randomizer is for people who don't know how to program this synth but want t
 ## 13. Preset banks (2026-12-12)
 
 - **FACTORY**: the 200 programs from Clavia's free Nord Drum 2 factory banks (v2.16), with unchanged sound settings. The originals have no names (only bank and program numbers), so every program gets a name of our own, and the order may change. They live in a separate data file, so the bank can be removed quickly if Clavia ever objects. `docs/presets.md` records where each program comes from (original bank and program number), what we named it, and the credit to Clavia.
-- **TECHNO/ELECTRO**: built from presets or banks that other Nord Drum 2 users have shared online, but only where the license allows redistribution or the author gives permission. Credit and the source go into `docs/presets.md`. If too little usable material turns up, we make the missing sounds ourselves, as with Thrift Store FM.
+- **TECHNO/ELECTRO**: based on the free artist banks on nordkeyboards.com by Andreas Tilliander and Boska, the most electronic of the five. The sound settings stay unchanged; every kit gets a name of our own and the order changes. `docs/presets.md` states for each kit which artist bank it is based on, with credit to the artist. Gaps are filled with sounds we make ourselves, as with Thrift Store FM.
+- Only the sounds (kits) are used. Syd Drums offers no patterns or sequences: the DAW plays it over MIDI (decision 4).
 - **USER**: see decision 11.
 
 Why: whether synth presets are protected by copyright is untested in court. Clavia hands out the factory banks for free, Thrift Store FM ships its ROM presets the same way, and tweaking the sounds would not make them safer, only worse.
