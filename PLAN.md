@@ -131,6 +131,14 @@ Following decision 5:
 Starts only when everything works and the interface is final, so the screenshots don't go out of date.
 
 - An extensive English manual: installation per platform, the interface tab by tab, every parameter with its range and unit, the waves and click types explained, the echo and mute groups, MIDI and DAW use (note map, Kit and Single channel modes, multi-out, the Ableton Rack presets), presets and the randomizer, and the update check.
+- **Plain, simple English**, written for musicians, not engineers. Short sentences mixed with longer ones, concrete examples ("turn DECAY to 12 for a tight closed hi-hat") instead of general claims. It follows Erik's writing rules (in his `~/.claude/CLAUDE.md`, to be copied into this repository's `CLAUDE.md` in phase 4):
+  - no em dash or en dash as a pause: use a comma, full stop, colon or brackets;
+  - none of the words on the avoid list (such as delve, crucial, seamless, robust, leverage, enhance, unlock, navigate, journey, moreover, furthermore, in conclusion);
+  - no "not X, but Y" constructions (at most once), no lists of three for the sake of it, no inflated importance, no dramatic short sentences, no build-up phrases;
+  - no introduction that announces the text and no closing summary that repeats it;
+  - plain paragraphs more often than bold-headed bullet lists, and bold only where it's really needed;
+  - no emoji, no invented facts or numbers.
+  Every chapter is checked against these rules before the PDF is built.
 - Source in `docs/manual/manual.src.html`, built to HTML and **PDF** the same way as Thrift Store FM (`scripts/manual/build_manual.sh`). Screenshots are made by Syd Drums itself with `syd-ui-snapshot`; figures (envelopes, filter curves, wave spectra) come from real renders.
 - The PDF goes into every download package (phase 9) and the build script runs again after every interface change.
 - Page `lloydstellar.nl/syd-drums.html`.
