@@ -1,0 +1,173 @@
+#pragma once
+
+// One code base, two plugins (decision 17): Syd Drums (six channels, 215 host parameters, multi-out)
+// and Syd Drums Single (channel 1 only, 37 host parameters, stereo out). SYD_SINGLE selects.
+#ifndef SYD_SINGLE
+#define SYD_SINGLE 0
+#endif
+
+#include "EngineBridge.h"
+#include "Kit.h"
+#include "ParamSpec.h"
+#include "Resampler.h"
+#if !SYD_SINGLE
+#include "UserBank.h"
+#endif
+
+#include <juce_audio_processors/juce_audio_processors.h>
+#include <juce_audio_utils/juce_audio_utils.h>
+
+#include <array>
+#include <atomic>
+#include <vector>
+
+// Plugin wrapper around the engine.
+//
+// Audio: the engine runs at 38,085.9375 Hz and syd::Resampler converts to the host rate with a
+// fixed, reported latency. Engine time and host time are tied by the exact rational ratio: host
+// sample h is engine time h * Fs / F_host. Note-ons start at the engine frame of their position
+// in the block; parameter changes of a block take effect at the frame of the block's first sample,
+// before any note of that block (effects-and-output.md 9, voice.md 4).
+//
+// State: the host parameters live in the AudioProcessorValueTreeState; the setup that is not a
+// host parameter (MIDI notes, velocity curves, chromatic mode, outputs, MIDI channel) lives in
+// atomics here and is saved in the same state. The audio thread compares both with what it last
+// applied and passes the differences to the engine.
+class PluginProcessor final : public juce::AudioProcessor
+{
+    // Display context per channel (filter type, noise mode, distortion type). Declared before
+    // `params` because the parameters' text functions read it.
+    struct DisplayRefs
+    {
+        std::array<std::array<std::atomic<float>*, 3>, syd::kNumChannels> raw {};
+    } displayRefs_;
+
+public:
+    static constexpr bool kSingle = SYD_SINGLE != 0;
+    static constexpr int kChannels = kSingle ? 1 : syd::kNumChannels; // channels with host parameters
+    static constexpr int kOutputBuses = kSingle ? 1 : syd::kNumBuses;
+
+    PluginProcessor();
+    ~PluginProcessor() override;
+
+    void prepareToPlay(double sampleRate, int samplesPerBlock) override;
+    void releaseResources() override {}
+    bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
+    void processorLayoutsChanged() override;
+    void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    using AudioProcessor::processBlock;
+
+    juce::AudioProcessorEditor* createEditor() override;
+    bool hasEditor() const override { return true; }
+
+    const juce::String getName() const override { return JucePlugin_Name; }
+    bool acceptsMidi() const override { return true; }
+    bool producesMidi() const override { return false; }
+    bool isMidiEffect() const override { return false; }
+    double getTailLengthSeconds() const override { return 12.0; }
+
+    int getNumPrograms() override { return 1; }
+    int getCurrentProgram() override { return 0; }
+    void setCurrentProgram(int) override {}
+    const juce::String getProgramName(int) override { return "Current kit"; } // presets come in the editor, not the host list
+    void changeProgramName(int, const juce::String&) override {}
+
+    void getStateInformation(juce::MemoryBlock& destData) override;
+    void setStateInformation(const void* data, int sizeInBytes) override;
+
+    juce::AudioProcessorValueTreeState params;
+#if !SYD_SINGLE
+    UserBank userBank;
+#endif
+
+    // String ID of a host parameter (parameters.md 5.2); ch = -1 for a global parameter.
+    static juce::String paramId(int ch, const syd::host::ParamDef& def);
+
+    // Message thread. A kit load is one state change: the audio thread takes all of its values at
+    // the same engine frame, never half of them. Syd Drums Single takes channel 1 of the kit.
+    void loadKit(const Kit& kit);
+    Kit currentKit() const;
+    juce::String kitName() const;
+
+    // Setup that is plugin state, not host parameters. Any thread.
+    enum SetupField
+    {
+        kMidiNote,         // 0..127
+        kVelocityCurve,    // 0..5, part of a kit
+        kChromatic,        // 0..1
+        kChromaticChannel, // 1..16
+        kOutput,           // 0 = MAIN, 1..6 = OUT 1..6
+        kNumSetupFields
+    };
+    int setup(SetupField f, int ch) const;
+    void setSetup(SetupField f, int ch, int value);
+    int midiChannel() const { return midiChannel_.load(); } // 0 = omni, 1..16
+    void setMidiChannel(int ch);
+
+    // MIDI learn: the next note-on sets the channel's MIDI Note. -1 disarms.
+    void armLearn(int ch) { learnChannel_.store(ch); }
+    int learnChannel() const { return learnChannel_.load(); }
+
+    uint32_t hitCount(int ch) const { return hits_[size_t(juce::jlimit(0, syd::kNumChannels - 1, ch))].load(); }
+
+private:
+    struct HostParam
+    {
+        juce::RangedAudioParameter* param = nullptr;
+        std::atomic<float>* raw = nullptr;
+        int ch = -1; // -1 for a global parameter
+        int target = 0;
+    };
+
+    struct Event
+    {
+        int64_t frame; // engine frame before which it applies
+        int ch;        // -1: through the note map
+        int note;
+        int velocity;
+        int midiChannel;
+    };
+
+    static BusesProperties makeBuses();
+    juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
+    syd::host::DisplayContext displayContext(int ch) const;
+    juce::RangedAudioParameter* storedParam(int ch, syd::Param p) const;
+    void setParamValue(juce::RangedAudioParameter* p, int value);
+    void beginStateChange() { ++stateSeq_; }
+    void endStateChange() { ++stateSeq_; }
+
+    // audio thread
+    void syncState();
+    void renderFrame();
+    void queueEvent(const Event& e);
+
+    syd::EngineBridge bridge_;
+    syd::Resampler resampler_;
+    int64_t hostPos_ = 0;
+
+    std::vector<HostParam> hostParams_;
+    std::vector<int> applied_, scratch_; // last applied values, values read this block
+    std::array<std::array<juce::RangedAudioParameter*, syd::kNumStoredParams>, syd::kNumChannels> stored_ {};
+    juce::RangedAudioParameter* echoTempo_ = nullptr;
+
+    std::array<std::array<std::atomic<int>, syd::kNumChannels>, kNumSetupFields> setup_;
+    std::array<std::array<int, syd::kNumChannels>, kNumSetupFields> appliedSetup_ {};
+    std::atomic<int> midiChannel_ { 0 };
+    int appliedMidiChannel_ = -1;
+    std::atomic<int> learnChannel_ { -1 };
+    std::array<std::atomic<bool>, syd::kNumBuses> busEnabled_ {};
+    std::array<int, syd::kNumBuses> appliedBus_ {};
+    std::array<std::atomic<uint32_t>, syd::kNumChannels> hits_ {};
+
+    // odd while the message thread changes several values that belong together (kit, state)
+    std::atomic<uint32_t> stateSeq_ { 0 };
+    juce::String kitName_ { Kit::kInitName }; // message thread
+
+    static constexpr int kQueueSize = 4096;
+    std::array<Event, kQueueSize> queue_ {};
+    int queueHead_ = 0, queueTail_ = 0;
+
+    syd::FrameOutput frame_ {};
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginProcessor)
+};

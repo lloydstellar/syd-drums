@@ -1,0 +1,230 @@
+// Renders the plugin editor to a PNG without opening a window, and checks the processor:
+//
+//   syd-ui-snapshot out.png [scale]     editor screenshot
+//   syd-ui-snapshot --selftest          parameters, state, kit load, block-size independence
+//
+// Built twice: syd-ui-snapshot (Syd Drums) and syd-ui-snapshot-single (Syd Drums Single).
+
+#include "PluginEditor.h"
+#include "PluginProcessor.h"
+
+#include <juce_gui_extra/juce_gui_extra.h>
+
+#include <cmath>
+#include <cstdio>
+
+namespace
+{
+int failures = 0;
+
+void check(bool ok, const juce::String& what)
+{
+    std::printf("  %s %s\n", ok ? "ok  " : "FAIL", what.toRawUTF8());
+    if (!ok)
+        ++failures;
+}
+
+void setParam(PluginProcessor& p, const juce::String& id, int value)
+{
+    auto* param = p.params.getParameter(id);
+    param->setValueNotifyingHost(param->convertTo0to1(float(value)));
+}
+
+int getParam(PluginProcessor& p, const juce::String& id)
+{
+    auto* param = p.params.getParameter(id);
+    return juce::roundToInt(param->convertFrom0to1(param->getValue()));
+}
+
+// Renders `seconds` of audio with the given host block sizes (cycled) and hits at fixed host
+// positions. Returns each output channel in turn.
+std::vector<float> renderLinear(int blockPattern, double rate, double seconds)
+{
+    PluginProcessor proc;
+    proc.enableAllBuses();
+    const std::vector<int> patterns[] = { { 512 }, { 1, 37, 480, 4096, 100, 13 }, { 64 } };
+    const auto& sizes = patterns[blockPattern];
+    proc.prepareToPlay(rate, 4096);
+    const int64_t total = int64_t(rate * seconds);
+    const int channels = proc.getTotalNumOutputChannels();
+    std::vector<float> out(size_t(total) * size_t(channels));
+    const int64_t hitsAt[] = { 0, 1, 4410, 9999, 20000, 20001, 33333, 47999 };
+    int64_t pos = 0;
+    size_t s = 0;
+    double peak = 0;
+    while (pos < total)
+    {
+        const int n = int(std::min<int64_t>(sizes[s++ % sizes.size()], total - pos));
+        juce::AudioBuffer<float> buffer(channels, n);
+        juce::MidiBuffer midi;
+        int k = 0;
+        for (const int64_t h : hitsAt)
+        {
+            if (h >= pos && h < pos + n)
+                midi.addEvent(juce::MidiMessage::noteOn(1, 36 + (k % 6), juce::uint8(40 + 10 * k)), int(h - pos));
+            ++k;
+        }
+        proc.processBlock(buffer, midi);
+        for (int c = 0; c < channels; ++c)
+            for (int i = 0; i < n; ++i)
+            {
+                out[size_t(c) * size_t(total) + size_t(pos + i)] = buffer.getSample(c, i);
+                peak = std::max(peak, double(std::abs(buffer.getSample(c, i))));
+            }
+        pos += n;
+    }
+    if (blockPattern == 0)
+        std::printf("  peak of the test render at %.0f Hz: %.4f; hits counted on channel 1: %u\n", rate, peak, proc.hitCount(0));
+    return out;
+}
+
+int selfTest()
+{
+    std::printf("%s %s self test\n", JucePlugin_Name, JucePlugin_VersionString);
+
+    const auto missing = syd::EngineBridge::missingEngineFunctions();
+    std::printf("  engine functions the bridge still stands in for: %s\n",
+                missing.empty() ? "none" : juce::StringArray([&] { juce::StringArray a; for (auto& m : missing) a.add(m); return a; }()).joinIntoString(", ").toRawUTF8());
+
+    PluginProcessor proc;
+    const int expected = PluginProcessor::kSingle ? 37 : 215;
+    check(proc.getParameters().size() == expected, "host parameter count " + juce::String(proc.getParameters().size()));
+
+    // names, IDs and list order
+    if (auto* first = dynamic_cast<juce::AudioProcessorParameterWithID*>(proc.getParameters()[0]))
+        check(first->getParameterID() == "master_level", "first parameter is master_level");
+    const auto pitchId = PluginProcessor::kSingle ? juce::String("tone_pitch") : juce::String("c1_tone_pitch");
+    auto* pitch = proc.params.getParameter(pitchId);
+    check(pitch != nullptr && pitch->getName(100) == (PluginProcessor::kSingle ? "Tone Pitch" : "1 Tone Pitch"),
+          pitchId + " is named " + (pitch ? pitch->getName(100) : juce::String("?")));
+    check(pitch != nullptr && pitch->getName(8) == "PITCH", "short title of Tone Pitch is the label");
+    check(pitch != nullptr && pitch->getCurrentValueAsText() == "C3 261.6 Hz", "Tone Pitch default reads " + pitch->getCurrentValueAsText());
+    if (!PluginProcessor::kSingle)
+    {
+        const int quickStart = 5; // after the five globals
+        auto* p = dynamic_cast<juce::AudioProcessorParameterWithID*>(proc.getParameters()[quickStart]);
+        check(p != nullptr && p->getParameterID() == "c1_tone_pitch", "channel 1 starts with the quick page");
+        auto* last = dynamic_cast<juce::AudioProcessorParameterWithID*>(proc.getParameters().getLast());
+        check(last != nullptr && last->getParameterID() == "c6_solo", "the list ends with c6_solo");
+    }
+    for (auto* param : proc.getParameters())
+        if (auto* withId = dynamic_cast<juce::AudioProcessorParameterWithID*>(param))
+            if (withId->getVersionHint() != 1)
+                check(false, withId->getParameterID() + " has version hint 1");
+
+    // state round trip: parameters and setup
+    const auto filterId = PluginProcessor::kSingle ? juce::String("noise_filter_type") : juce::String("c2_noise_filter_type");
+    setParam(proc, pitchId, 77);
+    setParam(proc, filterId, 4);
+    setParam(proc, "echo_division", 7);
+    proc.setSetup(PluginProcessor::kVelocityCurve, 0, 3);
+    proc.setSetup(PluginProcessor::kChromatic, 0, 1);
+    proc.setSetup(PluginProcessor::kMidiNote, 0, 50);
+    proc.setSetup(PluginProcessor::kOutput, 0, 4);
+    proc.setMidiChannel(10);
+    juce::MemoryBlock state;
+    proc.getStateInformation(state);
+    {
+        PluginProcessor other;
+        other.setStateInformation(state.getData(), int(state.getSize()));
+        bool same = getParam(other, pitchId) == 77 && getParam(other, filterId) == 4 && getParam(other, "echo_division") == 7
+                    && other.setup(PluginProcessor::kVelocityCurve, 0) == 3 && other.setup(PluginProcessor::kChromatic, 0) == 1
+                    && other.setup(PluginProcessor::kMidiNote, 0) == 50 && other.midiChannel() == 10;
+        if (!PluginProcessor::kSingle)
+            same = same && other.setup(PluginProcessor::kOutput, 0) == 4;
+        check(same, "state round trip (parameters and setup)");
+        juce::MemoryBlock again;
+        other.getStateInformation(again);
+        check(again == state, "state is stable over a second round trip");
+    }
+
+    // kit load: every kit value arrives, the setup stays
+    {
+        Kit kit;
+        kit.name = "TEST KIT";
+        for (int ch = 0; ch < syd::kNumChannels; ++ch)
+        {
+            kit.channels[size_t(ch)][syd::Param::TonePitch] = 100 + ch;
+            kit.channels[size_t(ch)][syd::Param::ToneWave] = 3 + ch;
+            kit.channels[size_t(ch)][syd::Param::Level] = 40 - ch;
+            kit.velocityCurve[size_t(ch)] = ch % 6;
+        }
+        kit.echoTempo = 200;
+        proc.loadKit(kit);
+        auto back = proc.currentKit();
+        if (PluginProcessor::kSingle)
+            for (int ch = 1; ch < syd::kNumChannels; ++ch)
+            {
+                back.channels[size_t(ch)] = kit.channels[size_t(ch)];
+                back.velocityCurve[size_t(ch)] = kit.velocityCurve[size_t(ch)];
+            }
+        check(back == kit, "kit load and read back");
+        check(proc.setup(PluginProcessor::kMidiNote, 0) == 50 && proc.midiChannel() == 10, "a kit load leaves the MIDI setup alone");
+        const auto json = juce::JSON::toString(kit.toVar());
+        const auto parsed = Kit::fromVar(juce::JSON::parse(json));
+        check(parsed.has_value() && *parsed == kit, "kit JSON round trip");
+
+        // import path: an .nd2p written by the core, parsed and loaded as a kit
+        syd::Program program;
+        program.channels = kit.channels;
+        const auto bytes = syd::writeNd2p(program, 321);
+        const auto r = syd::parseNd2p(bytes.data(), bytes.size());
+        auto imported = Kit::fromProgram(r.program, "IMPORTED");
+        check(r.ok && r.warnings.empty() && imported.echoTempo == 321
+                  && imported.channels[0][syd::Param::TonePitch] == 100 && imported.channels[5][syd::Param::ToneWave] == 8,
+              ".nd2p import keeps the values and takes the echo tempo");
+        proc.loadKit(imported);
+        check(proc.currentKit().echoTempo == 321 && proc.kitName() == "IMPORTED", "imported kit loads");
+    }
+
+    // latency per host rate
+    for (double rate : { 44100.0, 48000.0, 88200.0, 96000.0, 192000.0 })
+    {
+        PluginProcessor p;
+        p.prepareToPlay(rate, 512);
+        std::printf("  latency at %6.0f Hz: %d samples (%.3f ms)\n", rate, p.getLatencySamples(), 1000.0 * p.getLatencySamples() / rate);
+    }
+
+    // the output does not depend on the host block size
+    for (double rate : { 44100.0, 48000.0, 96000.0 })
+    {
+        const auto a = renderLinear(0, rate, 1.2);
+        const auto b = renderLinear(1, rate, 1.2);
+        const auto c = renderLinear(2, rate, 1.2);
+        check(a == b && a == c, "block size independence at " + juce::String(rate, 0) + " Hz");
+    }
+
+    std::printf(failures == 0 ? "self test passed\n" : "%d self test checks failed\n", failures);
+    return failures == 0 ? 0 : 1;
+}
+} // namespace
+
+int main(int argc, char** argv)
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    const juce::String arg = argc > 1 ? argv[1] : "ui.png";
+    if (arg == "--selftest")
+        return selfTest();
+
+    PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 512);
+    juce::AudioBuffer<float> buffer(proc.getTotalNumOutputChannels(), 512);
+    juce::MidiBuffer midi;
+    midi.addEvent(juce::MidiMessage::noteOn(1, 36, juce::uint8(100)), 0);
+    proc.processBlock(buffer, midi);
+
+    std::unique_ptr<juce::AudioProcessorEditor> editor(proc.createEditor());
+    const float scale = argc > 2 ? juce::String(argv[2]).getFloatValue() : 1.0f;
+    const auto image = editor->createComponentSnapshot(editor->getLocalBounds(), true, scale > 0.0f ? scale : 1.0f);
+    juce::File file = juce::File::getCurrentWorkingDirectory().getChildFile(arg);
+    file.deleteFile();
+    juce::FileOutputStream stream(file);
+    juce::PNGImageFormat png;
+    if (!stream.openedOk() || !png.writeImageToStream(image, stream))
+    {
+        std::fprintf(stderr, "could not write %s\n", file.getFullPathName().toRawUTF8());
+        return 1;
+    }
+    std::printf("%s (%d x %d)\n", file.getFullPathName().toRawUTF8(), image.getWidth(), image.getHeight());
+    return 0;
+}

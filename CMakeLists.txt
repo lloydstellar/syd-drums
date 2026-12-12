@@ -48,4 +48,139 @@ if(SYD_BUILD_TESTS)
     add_test(NAME core COMMAND syd_tests)
 endif()
 
-# The JUCE plugin shell follows in phase 4 (JUCE 9.0.6 through FetchContent, as in Thrift Store FM).
+# ---- Resampler and plugin shell (PLAN phase 3 item 5 and phase 4) ----------------------------
+
+# Engine rate to host rate (effects-and-output.md 9). Plain C++, part of the core.
+target_sources(syd_core PRIVATE src/core/Resampler.cpp)
+
+if(SYD_BUILD_TESTS)
+    add_executable(syd-resampler-check src/tools/syd-resampler-check/main.cpp)
+    target_link_libraries(syd-resampler-check PRIVATE syd_core)
+    add_test(NAME resampler COMMAND syd-resampler-check)
+endif()
+
+# Off by default for now so core-only builds stay fast; scripts/build-windows.ps1 and the build
+# notes in CLAUDE.md switch it on.
+option(SYD_BUILD_PLUGIN "Build the JUCE plugins Syd Drums and Syd Drums Single" OFF)
+
+if(SYD_BUILD_PLUGIN)
+    include(FetchContent)
+    FetchContent_Declare(juce
+        GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
+        GIT_TAG 9.0.6
+        GIT_SHALLOW ON)
+    FetchContent_MakeAvailable(juce)
+
+    # update check, shared by all Lloyd Stellar plug-ins (MIT, decision 6)
+    FetchContent_Declare(lloydstellar_update_check
+        GIT_REPOSITORY https://github.com/lloydstellar/update-check.git
+        GIT_TAG v1.0.0
+        GIT_SHALLOW ON)
+    FetchContent_MakeAvailable(lloydstellar_update_check)
+
+    set(SYD_FORMATS VST3 Standalone)
+    if(APPLE)
+        list(APPEND SYD_FORMATS AU)
+    elseif(UNIX)
+        list(APPEND SYD_FORMATS LV2)
+    endif()
+
+    set(SYD_PLUGIN_SOURCES
+        src/plugin/EngineBridge.cpp
+        src/plugin/Kit.cpp
+        src/plugin/ParamSpec.cpp
+        src/plugin/PluginEditor.cpp
+        src/plugin/PluginProcessor.cpp
+        src/plugin/UserBank.cpp)
+
+    # One code base, two plugins (decision 17). SINGLE selects SYD_SINGLE in the sources.
+    function(syd_add_plugin target)
+        cmake_parse_arguments(ARG "" "PRODUCT_NAME;PLUGIN_CODE;BUNDLE_ID;LV2URI;SINGLE" "" ${ARGN})
+        juce_add_plugin(${target}
+            COMPANY_NAME "Lloyd Stellar"
+            COMPANY_WEBSITE "https://lloydstellar.nl"
+            BUNDLE_ID ${ARG_BUNDLE_ID}
+            PRODUCT_NAME "${ARG_PRODUCT_NAME}"
+            PLUGIN_MANUFACTURER_CODE Lstl
+            PLUGIN_CODE ${ARG_PLUGIN_CODE}
+            IS_SYNTH TRUE
+            NEEDS_MIDI_INPUT TRUE
+            NEEDS_MIDI_OUTPUT FALSE
+            IS_MIDI_EFFECT FALSE
+            EDITOR_WANTS_KEYBOARD_FOCUS FALSE
+            COPY_PLUGIN_AFTER_BUILD FALSE
+            NEEDS_CURL TRUE # https on Linux, for the update check
+            VST3_CATEGORIES Instrument Drum
+            AU_MAIN_TYPE kAudioUnitType_MusicDevice
+            LV2URI "${ARG_LV2URI}"
+            FORMATS ${SYD_FORMATS})
+        target_sources(${target} PRIVATE ${SYD_PLUGIN_SOURCES})
+        target_include_directories(${target} PRIVATE src/plugin)
+        lloydstellar_add_update_check(${target})
+        target_compile_definitions(${target} PUBLIC
+            SYD_SINGLE=${ARG_SINGLE}
+            JUCE_WEB_BROWSER=0
+            JUCE_VST3_CAN_REPLACE_VST2=0
+            JUCE_DISPLAY_SPLASH_SCREEN=0)
+        target_link_libraries(${target}
+            PRIVATE
+                syd_core
+                juce::juce_audio_utils
+            PUBLIC
+                juce::juce_recommended_config_flags
+                juce::juce_recommended_lto_flags
+                juce::juce_recommended_warning_flags)
+
+        # headless screenshot of the editor and a processor self test
+        if(ARG_SINGLE)
+            set(toolName syd-ui-snapshot-single)
+        else()
+            set(toolName syd-ui-snapshot)
+        endif()
+        juce_add_console_app(${toolName} PRODUCT_NAME "${toolName}")
+        target_sources(${toolName} PRIVATE src/tools/syd-ui-snapshot/main.cpp ${SYD_PLUGIN_SOURCES})
+        target_include_directories(${toolName} PRIVATE src/plugin)
+        lloydstellar_add_update_check(${toolName})
+        target_compile_definitions(${toolName} PRIVATE
+            SYD_SINGLE=${ARG_SINGLE}
+            JucePlugin_Name="${ARG_PRODUCT_NAME}"
+            JucePlugin_VersionString="${PROJECT_VERSION}"
+            JUCE_WEB_BROWSER=0
+            JUCE_USE_CURL=0)
+        target_link_libraries(${toolName} PRIVATE
+            syd_core juce::juce_audio_utils juce::juce_gui_extra juce::juce_recommended_config_flags)
+        if(SYD_BUILD_TESTS)
+            add_test(NAME ${toolName} COMMAND ${toolName} --selftest)
+            set_tests_properties(${toolName} PROPERTIES ENVIRONMENT "LLOYDSTELLAR_NO_UPDATE_CHECK=1")
+        endif()
+    endfunction()
+
+    syd_add_plugin(SydDrums
+        PRODUCT_NAME "Syd Drums"
+        PLUGIN_CODE Sdrm
+        BUNDLE_ID com.lloydstellar.syddrums
+        LV2URI "https://github.com/lloydstellar/syd-drums"
+        SINGLE 0)
+
+    option(SYD_BUILD_SINGLE "Also build Syd Drums Single" ON)
+    if(SYD_BUILD_SINGLE)
+        syd_add_plugin(SydDrumsSingle
+            PRODUCT_NAME "Syd Drums Single"
+            PLUGIN_CODE Sdrs
+            BUNDLE_ID com.lloydstellar.syddrumssingle
+            LV2URI "https://github.com/lloydstellar/syd-drums/single"
+            SINGLE 1)
+    endif()
+endif()
+
+# Windows: the C++ runtime inside the plug-ins, so users need no Visual C++ redistributable.
+# Set on every target of this file, the core included, so they all link the same runtime.
+if(MSVC)
+    get_property(syd_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+    foreach(t IN LISTS syd_targets)
+        get_target_property(type ${t} TYPE)
+        if(NOT type STREQUAL "INTERFACE_LIBRARY" AND NOT type STREQUAL "UTILITY")
+            set_property(TARGET ${t} PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+        endif()
+    endforeach()
+endif()

@@ -1,0 +1,97 @@
+#include "UserBank.h"
+
+UserBank::UserBank() { reload(); }
+
+juce::File UserBank::file()
+{
+    auto dir = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory);
+#if JUCE_MAC
+    dir = dir.getChildFile("Application Support"); // JUCE gives ~/Library on macOS
+#endif
+    return dir.getChildFile("Lloyd Stellar").getChildFile("Syd Drums").getChildFile("User Bank.json");
+}
+
+juce::String UserBank::cleanName(const juce::String& name)
+{
+    auto s = name.trim().toUpperCase().retainCharacters("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -_.#/+&()!");
+    return s.isEmpty() ? Kit::kInitName : s.substring(0, 24);
+}
+
+juce::String UserBank::name(int slot) const
+{
+    const juce::ScopedLock sl(lock_);
+    return kits_[size_t(juce::jlimit(0, kSlots - 1, slot))].name;
+}
+
+Kit UserBank::kit(int slot) const
+{
+    const juce::ScopedLock sl(lock_);
+    return kits_[size_t(juce::jlimit(0, kSlots - 1, slot))];
+}
+
+bool UserBank::isInit(int slot) const { return name(slot) == Kit::kInitName; }
+
+int UserBank::firstInit() const
+{
+    for (int i = 0; i < kSlots; ++i)
+        if (isInit(i))
+            return i;
+    return -1;
+}
+
+void UserBank::reload()
+{
+    std::array<Kit, kSlots> kits {};
+    const auto json = juce::JSON::parse(file());
+    if (const auto* slots = json["slots"].getArray())
+        for (int i = 0; i < juce::jmin(kSlots, slots->size()); ++i)
+            if (auto k = Kit::fromVar((*slots)[i]))
+            {
+                k->name = cleanName(k->name);
+                kits[size_t(i)] = *k;
+            }
+    const juce::ScopedLock sl(lock_);
+    kits_ = kits;
+}
+
+void UserBank::save()
+{
+    juce::Array<juce::var> slots;
+    {
+        const juce::ScopedLock sl(lock_);
+        for (const auto& k : kits_)
+            slots.add(k.toVar());
+    }
+    auto* root = new juce::DynamicObject();
+    root->setProperty("format", "Syd Drums user bank");
+    root->setProperty("version", 1);
+    root->setProperty("slots", slots);
+    const auto f = file();
+    f.getParentDirectory().createDirectory();
+    f.replaceWithText(juce::JSON::toString(juce::var(root)));
+}
+
+void UserBank::store(int slot, const Kit& kit)
+{
+    if (slot < 0 || slot >= kSlots)
+        return;
+    reload();
+    {
+        const juce::ScopedLock sl(lock_);
+        kits_[size_t(slot)] = kit;
+        kits_[size_t(slot)].name = cleanName(kit.name);
+    }
+    save();
+}
+
+void UserBank::clear(int slot)
+{
+    if (slot < 0 || slot >= kSlots)
+        return;
+    reload();
+    {
+        const juce::ScopedLock sl(lock_);
+        kits_[size_t(slot)] = Kit {};
+    }
+    save();
+}

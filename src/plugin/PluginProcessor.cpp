@@ -1,0 +1,522 @@
+#include "PluginProcessor.h"
+
+#include "PluginEditor.h"
+
+namespace
+{
+using syd::host::ParamDef;
+
+juce::String toJuce(std::string_view s) { return juce::String(s.data(), s.size()); }
+
+// Host parameters whose short title (VST3 shortTitle) is the interface label, not a cut-off name.
+class IntParam final : public juce::AudioParameterInt
+{
+public:
+    IntParam(const juce::ParameterID& id, const juce::String& fullName, const juce::String& shortName, int max, int def,
+             const juce::AudioParameterIntAttributes& attributes)
+        : AudioParameterInt(id, fullName, 0, max, def, attributes), label_(shortName)
+    {
+    }
+
+    juce::String getName(int maximumStringLength) const override
+    {
+        const auto full = AudioParameterInt::getName(1024);
+        return full.length() <= maximumStringLength ? full : label_.substring(0, maximumStringLength);
+    }
+
+private:
+    juce::String label_;
+};
+
+class ChoiceParam final : public juce::AudioParameterChoice
+{
+public:
+    ChoiceParam(const juce::ParameterID& id, const juce::String& fullName, const juce::String& shortName,
+                const juce::StringArray& names, int def)
+        : AudioParameterChoice(id, fullName, names, def), label_(shortName)
+    {
+    }
+
+    juce::String getName(int maximumStringLength) const override
+    {
+        const auto full = AudioParameterChoice::getName(1024);
+        return full.length() <= maximumStringLength ? full : label_.substring(0, maximumStringLength);
+    }
+
+private:
+    juce::String label_;
+};
+
+// Globals first, then each channel (parameters.md 5.3). Syd Drums Single leaves out Independent
+// Noise, Mute and Solo (decision 17).
+template <class Fn>
+void forEachHostParam(Fn&& fn)
+{
+    for (const auto& d : syd::host::globalParams())
+        if (!(PluginProcessor::kSingle && d.target == syd::host::kIndependentNoise))
+            fn(-1, d);
+    for (int ch = 0; ch < PluginProcessor::kChannels; ++ch)
+        for (const auto& d : syd::host::channelParams())
+            if (!(PluginProcessor::kSingle && (d.target == syd::host::kMute || d.target == syd::host::kSolo)))
+                fn(ch, d);
+}
+
+int paramInt(const juce::RangedAudioParameter* p) { return juce::roundToInt(p->convertFrom0to1(p->getValue())); }
+
+struct SetupRange
+{
+    int lo, hi;
+};
+constexpr SetupRange kSetupRange[] = { { 0, 127 }, { 0, 5 }, { 0, 1 }, { 1, 16 }, { 0, 6 } };
+} // namespace
+
+PluginProcessor::PluginProcessor()
+    : AudioProcessor(makeBuses()),
+      params(*this, nullptr, kSingle ? "SydDrumsSingle" : "SydDrums", createLayout())
+{
+    for (int ch = 0; ch < syd::kNumChannels; ++ch)
+    {
+        setup_[kMidiNote][size_t(ch)] = 36 + ch;
+        setup_[kVelocityCurve][size_t(ch)] = 0;
+        setup_[kChromatic][size_t(ch)] = 0;
+        setup_[kChromaticChannel][size_t(ch)] = ch + 1;
+        setup_[kOutput][size_t(ch)] = 0;
+    }
+    for (auto& f : appliedSetup_)
+        f.fill(-1);
+    appliedBus_.fill(-1);
+
+    forEachHostParam([this](int ch, const ParamDef& d)
+    {
+        HostParam hp;
+        hp.param = params.getParameter(paramId(ch, d));
+        hp.raw = params.getRawParameterValue(paramId(ch, d));
+        hp.ch = ch;
+        hp.target = d.target;
+        jassert(hp.param != nullptr && hp.raw != nullptr);
+        hostParams_.push_back(hp);
+        if (ch >= 0 && d.target < int(syd::Param::Count))
+            stored_[size_t(ch)][size_t(d.target)] = hp.param;
+        if (d.target == syd::host::kEchoTempo)
+            echoTempo_ = hp.param;
+        if (ch >= 0 && d.target == int(syd::Param::NoiseFilterType))
+            displayRefs_.raw[size_t(ch)][0] = hp.raw;
+        if (ch >= 0 && d.target == int(syd::Param::NoiseAtkMode))
+            displayRefs_.raw[size_t(ch)][1] = hp.raw;
+        if (ch >= 0 && d.target == int(syd::Param::DistType))
+            displayRefs_.raw[size_t(ch)][2] = hp.raw;
+    });
+    applied_.assign(hostParams_.size(), -1);
+    scratch_.assign(hostParams_.size(), 0);
+
+    // Syd Drums Single plays channel 1 only; the other engine channels stay silent.
+    if (kSingle)
+        for (int ch = 1; ch < syd::kNumChannels; ++ch)
+            bridge_.setMute(ch, true);
+
+    processorLayoutsChanged();
+}
+
+PluginProcessor::~PluginProcessor() = default;
+
+// Stereo main output plus six optional stereo outputs (decision 17); Syd Drums Single has the
+// main output only.
+juce::AudioProcessor::BusesProperties PluginProcessor::makeBuses()
+{
+    auto buses = BusesProperties().withOutput("Main", juce::AudioChannelSet::stereo(), true);
+    if (!kSingle)
+        for (int b = 1; b < syd::kNumBuses; ++b)
+            buses = buses.withOutput("Out " + juce::String(b), juce::AudioChannelSet::stereo(), false);
+    return buses;
+}
+
+juce::String PluginProcessor::paramId(int ch, const ParamDef& d)
+{
+    if (ch < 0 || kSingle)
+        return toJuce(d.key);
+    return "c" + juce::String(ch + 1) + "_" + toJuce(d.key);
+}
+
+juce::AudioProcessorValueTreeState::ParameterLayout PluginProcessor::createLayout()
+{
+    juce::AudioProcessorValueTreeState::ParameterLayout layout;
+    forEachHostParam([&](int ch, const ParamDef& d)
+    {
+        const juce::ParameterID id { paramId(ch, d), 1 };
+        const juce::String name = (ch >= 0 && !kSingle) ? juce::String(ch + 1) + " " + toJuce(d.name) : toJuce(d.name);
+        const juce::String label = toJuce(d.label);
+        if (d.list)
+        {
+            juce::StringArray names;
+            for (const auto& s : syd::host::listNames(d.target))
+                names.add(s);
+            layout.add(std::make_unique<ChoiceParam>(id, name, label, names, d.defaultValue));
+            return;
+        }
+        const int target = d.target, max = d.maxValue;
+        auto attributes = juce::AudioParameterIntAttributes()
+                              .withStringFromValueFunction([this, target, ch](int v, int)
+                              { return juce::String(syd::host::displayText(target, v, displayContext(ch))); })
+                              .withValueFromStringFunction([this, target, max, ch](const juce::String& s)
+                              { return syd::host::valueFromText(target, max, s.toStdString(), displayContext(ch)); });
+        layout.add(std::make_unique<IntParam>(id, name, label, d.maxValue, d.defaultValue, attributes));
+    });
+    return layout;
+}
+
+syd::host::DisplayContext PluginProcessor::displayContext(int ch) const
+{
+    syd::host::DisplayContext c;
+    if (ch < 0 || ch >= syd::kNumChannels)
+        return c;
+    const auto& r = displayRefs_.raw[size_t(ch)];
+    if (r[0] != nullptr)
+        c.filterType = juce::roundToInt(r[0]->load());
+    if (r[1] != nullptr)
+        c.noiseMode = juce::roundToInt(r[1]->load());
+    if (r[2] != nullptr)
+        c.distType = juce::roundToInt(r[2]->load());
+    return c;
+}
+
+juce::RangedAudioParameter* PluginProcessor::storedParam(int ch, syd::Param p) const
+{
+    return stored_[size_t(ch)][size_t(p)];
+}
+
+//==============================================================================
+bool PluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
+{
+    if (layouts.getMainOutputChannelSet() != juce::AudioChannelSet::stereo())
+        return false;
+    for (int b = 1; b < layouts.outputBuses.size(); ++b)
+    {
+        const auto& set = layouts.outputBuses.getReference(b);
+        if (!set.isDisabled() && set != juce::AudioChannelSet::stereo())
+            return false;
+    }
+    for (const auto& in : layouts.inputBuses)
+        if (!in.isDisabled())
+            return false;
+    return true;
+}
+
+void PluginProcessor::processorLayoutsChanged()
+{
+    for (int b = 1; b < syd::kNumBuses; ++b)
+    {
+        const auto* bus = b < kOutputBuses ? getBus(false, b) : nullptr;
+        busEnabled_[size_t(b)] = bus != nullptr && bus->isEnabled();
+    }
+}
+
+void PluginProcessor::prepareToPlay(double sampleRate, int)
+{
+    resampler_.setup(sampleRate, 2 * kOutputBuses);
+    setLatencySamples(resampler_.latency());
+    bridge_.reset(); // a fresh engine with the current settings, so renders repeat exactly
+    hostPos_ = 0;
+    queueHead_ = queueTail_ = 0;
+    processorLayoutsChanged();
+}
+
+//==============================================================================
+void PluginProcessor::syncState()
+{
+    // The values of one kit load or state restore are taken together or not at all.
+    std::array<std::array<int, syd::kNumChannels>, kNumSetupFields> setup {};
+    const uint32_t seq = stateSeq_.load();
+    if ((seq & 1) == 0)
+    {
+        for (size_t i = 0; i < hostParams_.size(); ++i)
+            scratch_[i] = juce::roundToInt(hostParams_[i].raw->load());
+        for (int f = 0; f < kNumSetupFields; ++f)
+            for (int ch = 0; ch < kChannels; ++ch)
+                setup[size_t(f)][size_t(ch)] = setup_[size_t(f)][size_t(ch)].load();
+        const int midiCh = midiChannel_.load();
+
+        if (stateSeq_.load() == seq)
+        {
+            for (size_t i = 0; i < hostParams_.size(); ++i)
+            {
+                const int v = scratch_[i];
+                if (v == applied_[i])
+                    continue;
+                applied_[i] = v;
+                const auto& hp = hostParams_[i];
+                switch (hp.target)
+                {
+                case syd::host::kMute: bridge_.setMute(hp.ch, v != 0); break;
+                case syd::host::kSolo: bridge_.setSolo(hp.ch, v != 0); break;
+                case syd::host::kMasterLevel: bridge_.setMasterLevel(v); break;
+                case syd::host::kIndependentNoise: bridge_.setIndependentNoise(v != 0); break;
+                case syd::host::kEchoSync: bridge_.setEchoSync(v != 0); break;
+                case syd::host::kEchoTempo: bridge_.setEchoTempo(v); break;
+                case syd::host::kEchoDivision: bridge_.setEchoDivision(v); break;
+                default: bridge_.setParam(hp.ch, syd::Param(hp.target), v); break;
+                }
+            }
+
+            for (int ch = 0; ch < kChannels; ++ch)
+            {
+                auto changed = [&](SetupField f)
+                {
+                    const int v = setup[size_t(f)][size_t(ch)];
+                    if (v == appliedSetup_[size_t(f)][size_t(ch)])
+                        return false;
+                    appliedSetup_[size_t(f)][size_t(ch)] = v;
+                    return true;
+                };
+                if (changed(kMidiNote))
+                    bridge_.setMidiNote(ch, setup[kMidiNote][size_t(ch)]);
+                if (changed(kVelocityCurve))
+                    bridge_.setVelocityCurve(ch, setup[kVelocityCurve][size_t(ch)]);
+                if (changed(kChromatic))
+                    bridge_.setChromatic(ch, setup[kChromatic][size_t(ch)] != 0);
+                if (changed(kChromaticChannel))
+                    bridge_.setChromaticChannel(ch, setup[kChromaticChannel][size_t(ch)]);
+                if (changed(kOutput) && !kSingle)
+                    bridge_.setOutput(ch, setup[kOutput][size_t(ch)]);
+            }
+            if (!kSingle && midiCh != appliedMidiChannel_)
+                bridge_.setMidiChannel(appliedMidiChannel_ = midiCh);
+        }
+    }
+
+    for (int b = 1; b < syd::kNumBuses; ++b)
+    {
+        const int on = busEnabled_[size_t(b)].load() ? 1 : 0;
+        if (on != appliedBus_[size_t(b)])
+            bridge_.setBusEnabled(b, (appliedBus_[size_t(b)] = on) != 0);
+    }
+}
+
+void PluginProcessor::queueEvent(const Event& e)
+{
+    const int next = (queueTail_ + 1) % kQueueSize;
+    if (next == queueHead_)
+        return; // full: drop
+    queue_[size_t(queueTail_)] = e;
+    queueTail_ = next;
+}
+
+void PluginProcessor::renderFrame()
+{
+    const int64_t f = resampler_.framesPushed();
+    while (queueHead_ != queueTail_ && queue_[size_t(queueHead_)].frame <= f)
+    {
+        const auto& e = queue_[size_t(queueHead_)];
+        if (e.ch >= 0)
+            bridge_.noteOn(e.ch, e.velocity);
+        else
+            bridge_.noteOnNote(e.note, e.velocity, e.midiChannel);
+        queueHead_ = (queueHead_ + 1) % kQueueSize;
+    }
+
+    bridge_.renderFrame(frame_);
+    constexpr float scale = 1.0f / 2147483648.0f; // full scale = 2^31
+    std::array<float, syd::Resampler::kMaxChannels> v {};
+    for (int b = 0; b < kOutputBuses; ++b)
+    {
+        v[size_t(2 * b)] = float(frame_[size_t(b)][0]) * scale;
+        v[size_t(2 * b + 1)] = float(frame_[size_t(b)][1]) * scale;
+    }
+    resampler_.push(v.data());
+}
+
+void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
+{
+    juce::ScopedNoDenormals noDenormals;
+    const int n = buffer.getNumSamples();
+    buffer.clear();
+
+    // Engine time up to the first sample of this block, with the settings of the previous block.
+    const int64_t blockFrame = resampler_.frameForHostSample(hostPos_);
+    while (resampler_.framesPushed() < blockFrame)
+        renderFrame();
+
+    // This block's settings take effect at that frame, before any note of the block.
+    syncState();
+    double bpm = 120.0;
+    bool tempoValid = false;
+    if (auto* ph = getPlayHead())
+        if (const auto position = ph->getPosition())
+            if (const auto hostBpm = position->getBpm(); hostBpm.hasValue() && *hostBpm > 0.0)
+            {
+                bpm = *hostBpm;
+                tempoValid = true;
+            }
+    bridge_.setHostTempo(bpm, tempoValid);
+
+    // Note-ons start at the engine frame of their position (voice.md 4). Note-offs are ignored.
+    for (const auto meta : midi)
+    {
+        const auto msg = meta.getMessage();
+        if (!msg.isNoteOn())
+            continue;
+        const int pos = juce::jlimit(0, juce::jmax(0, n - 1), meta.samplePosition);
+        Event e { resampler_.frameForHostSample(hostPos_ + pos), -1, msg.getNoteNumber(), msg.getVelocity(), msg.getChannel() };
+        if (kSingle)
+        {
+            // every note plays channel 1; with Chromatic on the note also sets the pitch
+            if (setup(kChromatic, 0) != 0)
+                e.midiChannel = setup(kChromaticChannel, 0);
+            else
+                e.ch = 0;
+        }
+        else if (const int ch = learnChannel_.exchange(-1); ch >= 0)
+        {
+            setSetup(kMidiNote, ch, e.note);
+            bridge_.setMidiNote(ch, e.note);
+            appliedSetup_[kMidiNote][size_t(ch)] = e.note;
+        }
+        queueEvent(e);
+    }
+
+    std::array<float*, syd::Resampler::kMaxChannels> out {};
+    uint32_t mask = 0;
+    for (int b = 0; b < kOutputBuses; ++b)
+    {
+        const auto* bus = getBus(false, b);
+        if (bus == nullptr || !bus->isEnabled())
+            continue;
+        auto bb = getBusBuffer(buffer, false, b);
+        if (bb.getNumChannels() < 2)
+            continue;
+        out[size_t(2 * b)] = bb.getWritePointer(0);
+        out[size_t(2 * b + 1)] = bb.getWritePointer(1);
+        mask |= 3u << (2 * b);
+    }
+
+    std::array<float, syd::Resampler::kMaxChannels> s {};
+    for (int i = 0; i < n; ++i)
+    {
+        while (resampler_.framesPushed() < resampler_.framesNeeded())
+            renderFrame();
+        resampler_.pull(s.data(), mask);
+        for (size_t c = 0; c < size_t(2 * kOutputBuses); ++c)
+            if (out[c] != nullptr)
+                out[c][i] = s[c];
+    }
+    hostPos_ += n;
+
+    for (int ch = 0; ch < syd::kNumChannels; ++ch)
+        hits_[size_t(ch)] = bridge_.hitCount(ch);
+}
+
+//==============================================================================
+int PluginProcessor::setup(SetupField f, int ch) const
+{
+    return setup_[size_t(f)][size_t(juce::jlimit(0, syd::kNumChannels - 1, ch))].load();
+}
+
+void PluginProcessor::setSetup(SetupField f, int ch, int value)
+{
+    if (ch < 0 || ch >= syd::kNumChannels)
+        return;
+    setup_[size_t(f)][size_t(ch)] = juce::jlimit(kSetupRange[f].lo, kSetupRange[f].hi, value);
+}
+
+void PluginProcessor::setMidiChannel(int ch) { midiChannel_ = juce::jlimit(0, 16, ch); }
+
+void PluginProcessor::setParamValue(juce::RangedAudioParameter* p, int value)
+{
+    if (p != nullptr && paramInt(p) != value)
+        p->setValueNotifyingHost(p->convertTo0to1(float(value)));
+}
+
+void PluginProcessor::loadKit(const Kit& kit)
+{
+    beginStateChange();
+    for (int ch = 0; ch < kChannels; ++ch)
+    {
+        for (const auto& info : syd::paramTable())
+            if (info.id != syd::Param::EchoBpm)
+                setParamValue(storedParam(ch, info.id), kit.channels[size_t(ch)][info.id]);
+        setSetup(kVelocityCurve, ch, kit.velocityCurve[size_t(ch)]);
+    }
+    setParamValue(echoTempo_, kit.echoTempo);
+    kitName_ = kit.name;
+    endStateChange();
+    updateHostDisplay(ChangeDetails().withNonParameterStateChanged(true));
+}
+
+Kit PluginProcessor::currentKit() const
+{
+    Kit kit;
+    kit.name = kitName_;
+    for (int ch = 0; ch < kChannels; ++ch)
+    {
+        for (const auto& info : syd::paramTable())
+            if (info.id != syd::Param::EchoBpm)
+                kit.channels[size_t(ch)][info.id] = paramInt(storedParam(ch, info.id));
+        kit.velocityCurve[size_t(ch)] = setup(kVelocityCurve, ch);
+    }
+    kit.echoTempo = paramInt(echoTempo_);
+    return kit;
+}
+
+juce::String PluginProcessor::kitName() const { return kitName_; }
+
+void PluginProcessor::getStateInformation(juce::MemoryBlock& destData)
+{
+    auto state = params.copyState();
+    state.setProperty("stateVersion", 1, nullptr);
+    state.setProperty("kitName", kitName_, nullptr);
+
+    juce::ValueTree setupTree("SETUP");
+    setupTree.setProperty("midiChannel", midiChannel_.load(), nullptr);
+    for (int ch = 0; ch < kChannels; ++ch)
+    {
+        juce::ValueTree c("CHANNEL");
+        c.setProperty("index", ch + 1, nullptr);
+        c.setProperty("midiNote", setup(kMidiNote, ch), nullptr);
+        c.setProperty("velocityCurve", setup(kVelocityCurve, ch), nullptr);
+        c.setProperty("chromatic", setup(kChromatic, ch), nullptr);
+        c.setProperty("chromaticChannel", setup(kChromaticChannel, ch), nullptr);
+        if (!kSingle)
+            c.setProperty("output", setup(kOutput, ch), nullptr);
+        setupTree.appendChild(c, nullptr);
+    }
+    state.appendChild(setupTree, nullptr);
+
+    if (auto xml = state.createXml())
+        copyXmlToBinary(*xml, destData);
+}
+
+void PluginProcessor::setStateInformation(const void* data, int sizeInBytes)
+{
+    auto xml = getXmlFromBinary(data, sizeInBytes);
+    if (xml == nullptr || !xml->hasTagName(params.state.getType()))
+        return;
+    auto tree = juce::ValueTree::fromXml(*xml);
+    const auto setupTree = tree.getChildWithName("SETUP");
+    tree.removeChild(setupTree, nullptr);
+    const auto name = tree.getProperty("kitName", Kit::kInitName).toString();
+    tree.removeProperty("kitName", nullptr);
+    tree.removeProperty("stateVersion", nullptr);
+
+    beginStateChange();
+    params.replaceState(tree);
+    if (setupTree.isValid())
+    {
+        setMidiChannel(setupTree.getProperty("midiChannel", 0));
+        for (const auto& c : setupTree)
+        {
+            const int ch = int(c.getProperty("index", 0)) - 1;
+            if (ch < 0 || ch >= kChannels)
+                continue;
+            setSetup(kMidiNote, ch, c.getProperty("midiNote", 36 + ch));
+            setSetup(kVelocityCurve, ch, c.getProperty("velocityCurve", 0));
+            setSetup(kChromatic, ch, c.getProperty("chromatic", 0));
+            setSetup(kChromaticChannel, ch, c.getProperty("chromaticChannel", ch + 1));
+            setSetup(kOutput, ch, c.getProperty("output", 0));
+        }
+    }
+    kitName_ = name;
+    endStateChange();
+}
+
+juce::AudioProcessorEditor* PluginProcessor::createEditor() { return new PluginEditor(*this); }
+
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new PluginProcessor(); }
