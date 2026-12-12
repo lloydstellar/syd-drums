@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Syd Drums: Machine labels</title>
+<link href="https://fonts.googleapis.com/css2?family=Michroma&family=Barlow+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{--red:#B9031A;--red2:#8F0214;--ground:#D9DBD7;--sheet:#F4F4F1;--ink:#17191A;--ink2:#55595B;--hair:#B9BCB8;--yel:#F2C200;--tone:#17191A;--noise:#2E6F8E;--click:#8A6400}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1440px;height:900px;overflow:hidden;background:var(--ground);color:var(--ink);font:500 14px/1.2 "Barlow Condensed",sans-serif;letter-spacing:.04em;font-variant-numeric:tabular-nums}
+.top{height:60px;display:flex;align-items:center;gap:24px;padding:0 20px;border-bottom:1px solid var(--hair)}
+.mark{background:var(--red);color:#fff;font:400 20px/1 Michroma;letter-spacing:.02em;padding:12px 16px 13px;text-transform:lowercase}
+.preset{display:flex;align-items:center;gap:10px;margin-left:12px}
+.preset .bank{color:var(--ink2);text-transform:uppercase}
+.preset .name{font:600 22px/1 "Barlow Condensed";letter-spacing:.05em;padding:6px 14px;border:1px solid var(--ink);background:var(--sheet);min-width:250px}
+.preset .chg{width:8px;height:8px;background:var(--red);border-radius:50%}
+.arrow{width:30px;height:30px;border:1px solid var(--hair);display:grid;place-items:center;background:var(--sheet)}
+.arrow svg{width:12px;height:12px}
+.btn{border:1px solid var(--ink);padding:6px 12px;text-transform:uppercase;background:var(--sheet)}
+.sp{flex:1}
+.master{display:flex;align-items:center;gap:10px;text-transform:uppercase}
+.mm{display:flex;flex-direction:column;gap:3px}.mm i{display:block;width:160px;height:6px;background:var(--sheet);border:1px solid var(--hair);position:relative}
+.mm i:after{content:"";position:absolute;inset:0 auto 0 0;width:var(--w);background:var(--ink)}
+.clip{background:var(--yel);color:var(--ink);font-weight:600;padding:3px 7px}
+.tabs{display:grid;grid-template-columns:120px repeat(6,1fr);height:116px;border-bottom:1px solid var(--ink)}
+.kit{display:flex;flex-direction:column;justify-content:flex-end;padding:0 0 14px 20px;font:400 15px/1 Michroma;border-right:1px solid var(--hair)}
+.kit u{text-decoration:none;border-bottom:3px solid var(--red);padding-bottom:6px;width:max-content}
+.plate{margin:12px 6px 0;background:var(--red);color:#fff;display:grid;grid-template-columns:auto 1fr auto;grid-template-rows:auto auto auto;column-gap:10px;padding:10px 12px;position:relative;overflow:hidden}
+.plate .n{font:400 34px/1 Michroma;grid-row:1/3}
+.plate .nm{font:600 18px/1 "Barlow Condensed";letter-spacing:.06em}
+.plate .nt{color:#F7C9CF}
+.plate .hit{width:12px;height:12px;border-radius:50%;border:2px solid #fff;grid-column:3;grid-row:1}
+.plate .hit.on{background:#fff;box-shadow:0 0 0 3px rgba(255,255,255,.35)}
+.plate .ms{grid-column:1/4;grid-row:3;display:flex;gap:6px;margin-top:8px;align-items:center}
+.plate .ms b{border:1px solid #F7C9CF;padding:1px 6px;font-weight:600}
+.plate .ms b.on{background:#fff;color:var(--red)}
+.plate .ms i{flex:1;height:5px;background:var(--red2);position:relative}.plate .ms i:after{content:"";position:absolute;inset:0 auto 0 0;width:var(--w);background:#fff}
+.plate.muted{background:#7A5A5E}
+.tag{position:absolute;left:0;right:0;bottom:0;height:30px;background:repeating-linear-gradient(135deg,#17191A 0 9px,#F2C200 9px 18px);display:flex;align-items:center;justify-content:flex-end;padding-right:8px}
+.tag span{background:var(--sheet);color:var(--ink);font:600 13px/1 "Barlow Condensed";letter-spacing:.12em;padding:4px 9px;border:2px solid var(--ink)}
+.grid{display:grid;grid-template-columns:120px repeat(6,1fr)}
+.lab{padding:0 12px 0 20px;display:flex;align-items:center;gap:8px;text-transform:uppercase;color:var(--ink2);border-bottom:1px solid var(--hair);height:44px}
+.lab i{width:8px;height:8px;background:var(--c)}
+.v{border-bottom:1px solid var(--hair);border-left:1px solid var(--hair);height:44px;padding:8px 10px;display:flex;flex-direction:column;justify-content:space-between}
+.v span{display:flex;justify-content:space-between;font-size:15px}.v span em{font-style:normal;color:var(--ink2)}
+.v b{display:block;height:5px;background:#C9CCC8;position:relative}.v b:after{content:"";position:absolute;inset:0 auto 0 0;width:var(--p);background:var(--c,var(--ink))}
+.v.off{opacity:.35}
+.v.wv{justify-content:center}.v.wv span{font-weight:600}
+.env{height:100px;border-left:1px solid var(--hair);border-bottom:1px solid var(--hair);padding:8px 10px}
+.env svg{width:100%;height:100%}
+.lab.tall{height:100px;align-items:flex-start;padding-top:12px}
+.foot{position:absolute;left:0;right:0;bottom:0;height:86px;border-top:1px solid var(--ink);display:flex;align-items:center;padding:0 20px;gap:28px;background:var(--sheet)}
+.ro{display:flex;align-items:baseline;gap:16px}.ro small{text-transform:uppercase;color:var(--ink2)}
+.ro .pn{font:600 22px/1 "Barlow Condensed";letter-spacing:.06em;text-transform:uppercase}
+.ro .val{font:400 40px/1 Michroma}
+.link{margin-left:auto;color:var(--ink2);letter-spacing:.08em}
+</style></head><body>
+<div class="top">
+ <div class="mark">syd drums</div>
+ <div class="preset"><div class="arrow"><svg viewBox="0 0 12 12"><path d="M8 1 3 6l5 5" fill="none" stroke="#17191A" stroke-width="1.6"/></svg></div>
+  <div class="bank">FACTORY</div><div class="name">PUNCHY STUDIO</div><div class="chg" title="Changed"></div>
+  <div class="arrow"><svg viewBox="0 0 12 12"><path d="M4 1l5 5-5 5" fill="none" stroke="#17191A" stroke-width="1.6"/></svg></div></div>
+ <div class="btn">Save</div><div class="btn">Random kit</div><div class="btn">Undo</div>
+ <div class="sp"></div>
+ <div class="master">Master <b>0.0 dB</b><div class="mm"><i style="--w:72%"></i><i style="--w:78%"></i></div><span class="clip">CLIP</span></div>
+</div>
+<div class="tabs">
+ <div class="kit"><u>KIT</u></div>
+ <div class="plate"><div class="n">1</div><div class="nm">KICK</div><div class="hit"></div><div class="nt">C1 · NOTE 36</div><div class="ms"><b>M</b><b>S</b><i style="--w:64%"></i></div></div>
+ <div class="plate"><div class="n">2</div><div class="nm">SNARE</div><div class="hit on"></div><div class="nt">C#1 · NOTE 37</div><div class="ms"><b>M</b><b>S</b><i style="--w:81%"></i></div></div>
+ <div class="plate"><div class="n">3</div><div class="nm">CLAP</div><div class="hit"></div><div class="nt">D1 · NOTE 38</div><div class="ms"><b>M</b><b>S</b><i style="--w:12%"></i></div></div>
+ <div class="plate muted"><div class="n">4</div><div class="nm">RIM</div><div class="hit"></div><div class="nt">D#1 · NOTE 39</div><div class="ms"><b class="on">M</b><b>S</b><i style="--w:0%"></i></div><div class="tag"><span>MUTED</span></div></div>
+ <div class="plate"><div class="n">5</div><div class="nm">HAT CLOSED</div><div class="hit on"></div><div class="nt">E1 · NOTE 40</div><div class="ms"><b>M</b><b>S</b><i style="--w:55%"></i></div></div>
+ <div class="plate"><div class="n">6</div><div class="nm">HAT OPEN</div><div class="hit"></div><div class="nt">F1 · NOTE 41</div><div class="ms"><b>M</b><b>S</b><i style="--w:30%"></i></div></div>
+</div>
+<div class="grid">
+ <div class="lab" style="--c:var(--tone)"><i></i>Wave</div>
+ <div class="v wv"><span>A2<em>PULSE</em></span></div><div class="v wv"><span>H3<em>SNARE HEAD</em></span></div><div class="v wv"><span>A1<em>SINE</em></span></div><div class="v wv"><span>d4<em>WOOD</em></span></div><div class="v wv"><span>C2<em>CYMBAL</em></span></div><div class="v wv"><span>C2<em>CYMBAL</em></span></div>
+ <div class="lab" style="--c:var(--tone)"><i></i>Pitch</div>
+ <div class="v"><span>G0<em>49.0 Hz</em></span><b style="--p:31%"></b></div><div class="v"><span>D2<em>146.8 Hz</em></span><b style="--p:47%"></b></div><div class="v"><span>C3<em>261.6 Hz</em></span><b style="--p:55%"></b></div><div class="v"><span>F3+50c<em>357.2 Hz</em></span><b style="--p:61%"></b></div><div class="v"><span>A5<em>1.76 kHz</em></span><b style="--p:81%"></b></div><div class="v"><span>A5<em>1.76 kHz</em></span><b style="--p:81%"></b></div>
+ <div class="lab" style="--c:var(--tone)"><i></i>Bend</div>
+ <div class="v"><span>+34<em>DOWN</em></span><b style="--p:84%"></b></div><div class="v"><span>+8</span><b style="--p:58%"></b></div><div class="v"><span>0</span><b style="--p:50%"></b></div><div class="v"><span>+12</span><b style="--p:62%"></b></div><div class="v"><span>0</span><b style="--p:50%"></b></div><div class="v"><span>0</span><b style="--p:50%"></b></div>
+ <div class="lab" style="--c:var(--tone)"><i></i>Decay</div>
+ <div class="v"><span>412 ms</span><b style="--p:62%"></b></div><div class="v"><span>148 ms</span><b style="--p:44%"></b></div><div class="v off"><span>2.0 ms</span><b style="--p:0%"></b></div><div class="v"><span>61 ms</span><b style="--p:30%"></b></div><div class="v"><span>24 ms</span><b style="--p:18%"></b></div><div class="v"><span>24 ms</span><b style="--p:18%"></b></div>
+ <div class="lab" style="--c:var(--ink2)"><i></i>Mix</div>
+ <div class="v"><span>T 20<em>N 4</em></span><b style="--p:10%"></b></div><div class="v"><span>T 20<em>N 20</em></span><b style="--p:50%"></b></div><div class="v"><span>T 0<em>N 20</em></span><b style="--p:100%"></b></div><div class="v"><span>T 20<em>N 9</em></span><b style="--p:28%"></b></div><div class="v"><span>T 6<em>N 20</em></span><b style="--p:86%"></b></div><div class="v"><span>T 6<em>N 20</em></span><b style="--p:86%"></b></div>
+ <div class="lab" style="--c:var(--noise)"><i></i>Noise freq</div>
+ <div class="v" style="--c:var(--noise)"><span>LP12<em>612 Hz</em></span><b style="--p:28%"></b></div><div class="v" style="--c:var(--noise)"><span>BP12<em>3.12 kHz</em></span><b style="--p:58%"></b></div><div class="v" style="--c:var(--noise)"><span>BP12<em>1.94 kHz</em></span><b style="--p:50%"></b></div><div class="v" style="--c:var(--noise)"><span>HP12<em>4.05 kHz</em></span><b style="--p:62%"></b></div><div class="v" style="--c:var(--noise)"><span>HP24<em>9.80 kHz</em></span><b style="--p:84%"></b></div><div class="v" style="--c:var(--noise)"><span>HP24<em>8.11 kHz</em></span><b style="--p:80%"></b></div>
+ <div class="lab" style="--c:var(--noise)"><i></i>Noise decay</div>
+ <div class="v" style="--c:var(--noise)"><span>38 ms</span><b style="--p:22%"></b></div><div class="v" style="--c:var(--noise)"><span>187 ms</span><b style="--p:48%"></b></div><div class="v" style="--c:var(--noise)"><span>CLP4<em>301 ms</em></span><b style="--p:55%"></b></div><div class="v" style="--c:var(--noise)"><span>12 ms</span><b style="--p:10%"></b></div><div class="v" style="--c:var(--noise)"><span>46 ms</span><b style="--p:26%"></b></div><div class="v" style="--c:var(--noise)"><span>620 ms</span><b style="--p:66%"></b></div>
+ <div class="lab" style="--c:var(--click)"><i></i>Click</div>
+ <div class="v" style="--c:var(--click)"><span>31<em>P4</em></span><b style="--p:62%"></b></div><div class="v" style="--c:var(--click)"><span>18<em>N2</em></span><b style="--p:36%"></b></div><div class="v" style="--c:var(--click)"><span>0<em>N1</em></span><b style="--p:0%"></b></div><div class="v" style="--c:var(--click)"><span>40<em>PH6</em></span><b style="--p:80%"></b></div><div class="v" style="--c:var(--click)"><span>9<em>C2</em></span><b style="--p:18%"></b></div><div class="v" style="--c:var(--click)"><span>0<em>N1</em></span><b style="--p:0%"></b></div>
+ <div class="lab" style="--c:var(--ink2)"><i></i>Drive</div>
+ <div class="v"><span>14<em>DRIVE</em></span><b style="--p:28%"></b></div><div class="v"><span>0</span><b style="--p:0%"></b></div><div class="v"><span>6<em>DRIVE</em></span><b style="--p:12%"></b></div><div class="v"><span>0</span><b style="--p:0%"></b></div><div class="v"><span>22<em>S&amp;H</em></span><b style="--p:44%"></b></div><div class="v"><span>0</span><b style="--p:0%"></b></div>
+ <div class="lab tall" style="--c:var(--ink2)"><i></i>Shape<br>0–1 s</div>
+ <div class="env"><svg viewBox="0 0 200 70" preserveAspectRatio="none"><path d="M0 4 C30 10 60 50 200 68" fill="none" stroke="#17191A" stroke-width="2"/><path d="M0 4 C4 40 10 64 30 68" fill="none" stroke="#2E6F8E" stroke-width="2"/></svg></div>
+ <div class="env"><svg viewBox="0 0 200 70" preserveAspectRatio="none"><path d="M0 4 C12 36 30 62 80 68" fill="none" stroke="#17191A" stroke-width="2"/><path d="M0 4 C20 30 50 60 110 68" fill="none" stroke="#2E6F8E" stroke-width="2"/></svg></div>
+ <div class="env"><svg viewBox="0 0 200 70" preserveAspectRatio="none"><path d="M0 4 L4 60 L6 6 L10 62 L12 8 L16 64 L18 4 C40 40 70 62 140 68" fill="none" stroke="#2E6F8E" stroke-width="2"/></svg></div>
+ <div class="env" style="opacity:.4"><svg viewBox="0 0 200 70" preserveAspectRatio="none"><path d="M0 4 C6 40 14 62 40 68" fill="none" stroke="#17191A" stroke-width="2"/></svg></div>
+ <div class="env"><svg viewBox="0 0 200 70" preserveAspectRatio="none"><path d="M0 4 C4 40 10 62 34 68" fill="none" stroke="#2E6F8E" stroke-width="2"/></svg></div>
+ <div class="env"><svg viewBox="0 0 200 70" preserveAspectRatio="none"><path d="M0 4 C40 20 100 56 200 64" fill="none" stroke="#2E6F8E" stroke-width="2"/></svg></div>
+ <div class="lab" style="--c:var(--red)"><i></i>Level</div>
+ <div class="v"><span>50<em>0.0 dB</em></span><b style="--p:100%"></b></div><div class="v"><span>42<em>-3.0 dB</em></span><b style="--p:84%"></b></div><div class="v"><span>38<em>-4.8 dB</em></span><b style="--p:76%"></b></div><div class="v"><span>35<em>-6.2 dB</em></span><b style="--p:70%"></b></div><div class="v"><span>33<em>-7.2 dB</em></span><b style="--p:66%"></b></div><div class="v"><span>30<em>-8.9 dB</em></span><b style="--p:60%"></b></div>
+ <div class="lab" style="--c:var(--red)"><i></i>Pan</div>
+ <div class="v"><span>C</span><b style="--p:50%"></b></div><div class="v"><span>L4</span><b style="--p:40%"></b></div><div class="v"><span>R6</span><b style="--p:65%"></b></div><div class="v"><span>C</span><b style="--p:50%"></b></div><div class="v"><span>L12</span><b style="--p:20%"></b></div><div class="v"><span>R12</span><b style="--p:80%"></b></div>
+ <div class="lab" style="--c:var(--red)"><i></i>Mute group</div>
+ <div class="v wv"><span>OFF</span></div><div class="v wv"><span>OFF</span></div><div class="v wv"><span>OFF</span></div><div class="v wv"><span>OFF</span></div><div class="v wv"><span>ON<em>CHOKES 6</em></span></div><div class="v wv"><span>ON<em>CHOKES 5</em></span></div>
+</div>
+<div class="foot">
+ <div class="ro"><small>Last touched</small><span class="pn">2 Snare · Noise freq</span><span class="val">3.12 kHz</span></div>
+ <div class="ro"><small>Echo</small><span class="pn">Sync · 1/8 D</span></div>
+ <div class="link">lloydstellar.nl</div>
+</div>
+</body></html>

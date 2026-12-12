@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Syd Drums: Club flyer</title>
+<link href="https://fonts.googleapis.com/css2?family=Michroma&family=Barlow+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{--red:#B9031A;--deep:#8E0214;--ink:#140A0B;--w:#FFFFFF;--w2:#F6C7CD;--yel:#FFD84D}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1440px;height:900px;overflow:hidden;background:var(--red);color:var(--w);font:500 14px/1.2 "Barlow Condensed",sans-serif;letter-spacing:.045em;font-variant-numeric:tabular-nums}
+.strip{height:44px;background:var(--ink);display:grid;grid-template-columns:260px repeat(6,1fr) 220px;align-items:center}
+.strip .logo{font:400 17px/1 Michroma;text-transform:lowercase;padding-left:28px}
+.strip .ch{display:flex;align-items:center;gap:8px;padding:0 14px;border-left:1px solid #3A2023;height:100%}
+.strip .ch i{width:10px;height:10px;border-radius:50%;border:2px solid #6E3238}.strip .ch i.on{background:var(--w);border-color:var(--w)}
+.strip .ch u{flex:1;height:6px;background:#3A2023;position:relative;text-decoration:none}.strip .ch u:after{content:"";position:absolute;inset:0 auto 0 0;width:var(--m);background:var(--w)}
+.strip .ch.mute{color:#8A5A5F}
+.strip .mst{display:flex;gap:8px;align-items:center;padding:0 20px;border-left:1px solid #3A2023;height:100%}
+.strip .clip{background:var(--yel);color:var(--ink);padding:2px 6px;font-weight:600}
+.head{display:grid;grid-template-columns:260px 1fr auto;align-items:end;padding:22px 28px 0;height:110px}
+.head .bank{color:var(--w2);text-transform:uppercase}
+.head .name{font:400 30px/1.1 Michroma;letter-spacing:.01em;display:flex;align-items:center;gap:14px}
+.head .name svg{width:14px;height:14px}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--w)}
+.nav{display:flex;gap:0;border:1px solid var(--w)}
+.nav span{padding:8px 16px;text-transform:uppercase;font-weight:600}
+.nav span.on{background:var(--w);color:var(--red)}
+.cols{display:grid;grid-template-columns:260px repeat(6,1fr);margin-top:22px;border-top:2px solid var(--w)}
+.side{padding:18px 28px;display:flex;flex-direction:column;gap:14px;color:var(--w2);text-transform:uppercase}
+.side .ro{margin-top:auto;border-top:1px solid var(--w2);padding-top:14px;color:var(--w)}
+.side .ro b{display:block;font:400 34px/1.1 Michroma;margin-top:8px}
+.side .ro small{color:var(--w2)}
+.col{border-left:1px solid rgba(255,255,255,.35);padding:16px 14px 0}
+.col.mute{background:var(--deep)}
+.num{font:400 92px/.9 Michroma;letter-spacing:-.02em}
+.col.mute .num{color:#D98A94}
+.nm{font:600 20px/1 "Barlow Condensed";letter-spacing:.08em;margin-top:10px;display:flex;justify-content:space-between}
+.nm em{font-style:normal;color:var(--w2);font-weight:500}
+.ms{display:flex;gap:6px;margin:10px 0 14px}.ms b{border:1px solid var(--w2);padding:1px 7px;font-weight:600}.ms b.on{background:var(--w);color:var(--red)}
+.knobs{display:grid;grid-template-columns:1fr 1fr;gap:12px 8px}
+.k{display:flex;flex-direction:column;align-items:center;gap:4px}
+.k .d{width:54px;height:54px;border-radius:50%;background:conic-gradient(from 225deg,var(--w) 0 calc(var(--p)*2.7deg),rgba(255,255,255,.22) 0 270deg,transparent 0);display:grid;place-items:center}
+.k .d:after{content:"";width:42px;height:42px;border-radius:50%;background:var(--red)}
+.col.mute .k .d:after{background:var(--deep)}
+.k small{text-transform:uppercase;color:var(--w2);font-size:12px}
+.k span{font-size:14px}
+.lvl{margin-top:14px;display:flex;align-items:center;gap:8px;text-transform:uppercase}
+.lvl i{flex:1;height:6px;background:rgba(255,255,255,.25);position:relative}.lvl i:after{content:"";position:absolute;inset:0 auto 0 0;width:var(--p);background:var(--w)}
+.tag{display:inline-block;background:var(--w);color:var(--deep);font-weight:600;padding:2px 8px;letter-spacing:.12em}
+.foot{position:absolute;right:28px;bottom:14px;color:var(--w2);letter-spacing:.08em}
+</style></head><body>
+<div class="strip">
+ <div class="logo">syd drums</div>
+ <div class="ch"><i></i>1<u style="--m:62%"></u></div><div class="ch"><i class="on"></i>2<u style="--m:84%"></u></div><div class="ch"><i></i>3<u style="--m:10%"></u></div><div class="ch mute"><i></i>4 MUTED<u style="--m:0%"></u></div><div class="ch"><i class="on"></i>5<u style="--m:55%"></u></div><div class="ch"><i></i>6<u style="--m:28%"></u></div>
+ <div class="mst">MASTER 0.0 dB <span class="clip">CLIP</span></div>
+</div>
+<div class="head">
+ <div><div class="bank">Factory · 12 / 200</div></div>
+ <div class="name"><svg viewBox="0 0 12 12"><path d="M8 1 3 6l5 5" fill="none" stroke="#fff" stroke-width="1.8"/></svg>PUNCHY STUDIO<span class="dot"></span><svg viewBox="0 0 12 12"><path d="M4 1l5 5-5 5" fill="none" stroke="#fff" stroke-width="1.8"/></svg></div>
+ <div class="nav"><span class="on">Kit</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span></div>
+</div>
+<div class="cols">
+ <div class="side"><span>Save</span><span>Random kit</span><span>Undo</span><span>Echo · Sync 1/8 D</span>
+  <div class="ro"><small>LAST TOUCHED · 2 SNARE NOISE FREQ</small><b>3.12 kHz</b></div></div>
+ <div class="col"><div class="num">1</div><div class="nm">KICK<em>C1</em></div><div class="ms"><b>M</b><b>S</b></div>
+  <div class="knobs"><div class="k"><div class="d" style="--p:31"></div><small>Pitch</small><span>G0 49.0</span></div><div class="k"><div class="d" style="--p:84"></div><small>Bend</small><span>+34</span></div><div class="k"><div class="d" style="--p:62"></div><small>Decay</small><span>412 ms</span></div><div class="k"><div class="d" style="--p:10"></div><small>Mix</small><span>T20 N4</span></div><div class="k"><div class="d" style="--p:28"></div><small>Noise freq</small><span>612 Hz</span></div><div class="k"><div class="d" style="--p:22"></div><small>Noise dec</small><span>38 ms</span></div><div class="k"><div class="d" style="--p:62"></div><small>Click</small><span>31</span></div><div class="k"><div class="d" style="--p:28"></div><small>Drive</small><span>14</span></div></div>
+  <div class="lvl">50<i style="--p:100%"></i>C</div></div>
+ <div class="col"><div class="num">2</div><div class="nm">SNARE<em>C#1</em></div><div class="ms"><b>M</b><b>S</b></div>
+  <div class="knobs"><div class="k"><div class="d" style="--p:47"></div><small>Pitch</small><span>D2 146.8</span></div><div class="k"><div class="d" style="--p:58"></div><small>Bend</small><span>+8</span></div><div class="k"><div class="d" style="--p:44"></div><small>Decay</small><span>148 ms</span></div><div class="k"><div class="d" style="--p:50"></div><small>Mix</small><span>T20 N20</span></div><div class="k"><div class="d" style="--p:58"></div><small>Noise freq</small><span>3.12 kHz</span></div><div class="k"><div class="d" style="--p:48"></div><small>Noise dec</small><span>187 ms</span></div><div class="k"><div class="d" style="--p:36"></div><small>Click</small><span>18</span></div><div class="k"><div class="d" style="--p:0"></div><small>Drive</small><span>0</span></div></div>
+  <div class="lvl">42<i style="--p:84%"></i>L4</div></div>
+ <div class="col"><div class="num">3</div><div class="nm">CLAP<em>D1</em></div><div class="ms"><b>M</b><b>S</b></div>
+  <div class="knobs"><div class="k"><div class="d" style="--p:55"></div><small>Pitch</small><span>C3 261.6</span></div><div class="k"><div class="d" style="--p:50"></div><small>Bend</small><span>0</span></div><div class="k"><div class="d" style="--p:0"></div><small>Decay</small><span>2.0 ms</span></div><div class="k"><div class="d" style="--p:100"></div><small>Mix</small><span>T0 N20</span></div><div class="k"><div class="d" style="--p:50"></div><small>Noise freq</small><span>1.94 kHz</span></div><div class="k"><div class="d" style="--p:55"></div><small>Noise dec</small><span>301 ms</span></div><div class="k"><div class="d" style="--p:0"></div><small>Click</small><span>0</span></div><div class="k"><div class="d" style="--p:12"></div><small>Drive</small><span>6</span></div></div>
+  <div class="lvl">38<i style="--p:76%"></i>R6</div></div>
+ <div class="col mute"><div class="num">4</div><div class="nm">RIM<em>D#1</em></div><div class="ms"><b class="on">M</b><b>S</b><span class="tag">MUTED</span></div>
+  <div class="knobs"><div class="k"><div class="d" style="--p:61"></div><small>Pitch</small><span>F3+50c</span></div><div class="k"><div class="d" style="--p:62"></div><small>Bend</small><span>+12</span></div><div class="k"><div class="d" style="--p:30"></div><small>Decay</small><span>61 ms</span></div><div class="k"><div class="d" style="--p:28"></div><small>Mix</small><span>T20 N9</span></div><div class="k"><div class="d" style="--p:62"></div><small>Noise freq</small><span>4.05 kHz</span></div><div class="k"><div class="d" style="--p:10"></div><small>Noise dec</small><span>12 ms</span></div><div class="k"><div class="d" style="--p:80"></div><small>Click</small><span>40</span></div><div class="k"><div class="d" style="--p:0"></div><small>Drive</small><span>0</span></div></div>
+  <div class="lvl">35<i style="--p:70%"></i>C</div></div>
+ <div class="col"><div class="num">5</div><div class="nm">HAT CLOSED<em>E1</em></div><div class="ms"><b>M</b><b>S</b></div>
+  <div class="knobs"><div class="k"><div class="d" style="--p:81"></div><small>Pitch</small><span>A5 1.76k</span></div><div class="k"><div class="d" style="--p:50"></div><small>Bend</small><span>0</span></div><div class="k"><div class="d" style="--p:18"></div><small>Decay</small><span>24 ms</span></div><div class="k"><div class="d" style="--p:86"></div><small>Mix</small><span>T6 N20</span></div><div class="k"><div class="d" style="--p:84"></div><small>Noise freq</small><span>9.80 kHz</span></div><div class="k"><div class="d" style="--p:26"></div><small>Noise dec</small><span>46 ms</span></div><div class="k"><div class="d" style="--p:18"></div><small>Click</small><span>9</span></div><div class="k"><div class="d" style="--p:44"></div><small>Drive</small><span>22</span></div></div>
+  <div class="lvl">33<i style="--p:66%"></i>L12</div></div>
+ <div class="col"><div class="num">6</div><div class="nm">HAT OPEN<em>F1</em></div><div class="ms"><b>M</b><b>S</b></div>
+  <div class="knobs"><div class="k"><div class="d" style="--p:81"></div><small>Pitch</small><span>A5 1.76k</span></div><div class="k"><div class="d" style="--p:50"></div><small>Bend</small><span>0</span></div><div class="k"><div class="d" style="--p:18"></div><small>Decay</small><span>24 ms</span></div><div class="k"><div class="d" style="--p:86"></div><small>Mix</small><span>T6 N20</span></div><div class="k"><div class="d" style="--p:80"></div><small>Noise freq</small><span>8.11 kHz</span></div><div class="k"><div class="d" style="--p:66"></div><small>Noise dec</small><span>620 ms</span></div><div class="k"><div class="d" style="--p:0"></div><small>Click</small><span>0</span></div><div class="k"><div class="d" style="--p:0"></div><small>Drive</small><span>0</span></div></div>
+  <div class="lvl">30<i style="--p:60%"></i>R12</div></div>
+</div>
+<div class="foot">lloydstellar.nl</div>
+</body></html>

@@ -216,4 +216,4 @@ Erik picked the "Club flyer" direction from the Impeccable decision page, over "
 - The KIT page leads, because balancing the kit is the main task. Six columns, each headed by a huge channel numeral, with name, note, mute and solo, the eight quick knobs and level with pan. A muted column turns deep red.
 - Each channel page keeps the same strip and header and shows all controls in signal-flow order: TONE (with the wave name in full and labels that follow the wave), MIX, NOISE, then CLICK, DIST, EQ, ECHO and OUTPUT, with drawings of the tone and noise envelopes.
 - Known risk, to check in the JUCE build at laptop size: small white values on full red can tire the eyes in long sessions.
-- Sketches: `.impeccable/mocks/decision/model-pick.html` (KIT page) and `.impeccable/mocks/channel-page.html`. Product facts for the design process: `PRODUCT.md`; the direction contract: `.impeccable/surfaces/`.
+- Sketches: `docs/design/kit-page.html` and `docs/design/channel-page.html` (the two directions not chosen are kept next to them). Product facts for the design process: `PRODUCT.md`; the direction contract: `.impeccable/surfaces/`.
