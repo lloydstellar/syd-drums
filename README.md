@@ -10,4 +10,4 @@ Early planning. Nothing to build yet.
 
 ## License
 
-To be decided before the first public release.
+GNU Affero General Public License v3.0, see [LICENSE](LICENSE).
