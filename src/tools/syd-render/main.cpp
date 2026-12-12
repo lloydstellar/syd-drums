@@ -355,7 +355,7 @@ int main(int argc, char** argv)
         frames = std::lround((seconds < 0 ? 3.5 : seconds) * kFs);
 
     if (!hits.empty())
-        std::fprintf(stderr, "note: the voices are not built yet, so the %zu hits make no sound\n", hits.size());
+        std::fprintf(stderr, "note: the voices are not built yet, so hits make no sound (%zu given)\n", hits.size());
     if (outPath.empty() && taps.empty() && busPrefix.empty())
     {
         if (wantState)
