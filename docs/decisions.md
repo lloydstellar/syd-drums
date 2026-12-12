@@ -88,6 +88,16 @@ Kept as in the original, with an option (2026-12-12):
 
 - **Shared noise streams**: the original has two noise streams for six channels (channels 1, 3, 5 share one, channels 2, 4, 6 the other). Layered noise on channels of the same group adds up correlated (+6 dB instead of +3 dB) and stays mono when panned apart. Syd Drums reproduces this by default. A global option "Independent noise per channel" gives each channel its own stream for a wider stereo image.
 
+Rule for every quirk (Erik, 2026-12-12): if it shapes the sound, keep it; if it is only a nuisance and you can't hear it in the sound, fix it.
+
+Three tone-model quirks checked against that rule, all kept because each changes what you hear:
+
+- **No random variation on a hit into a silent channel**: the per-hit variation grows as the previous sound decays, but once a channel has decayed by 96 dB or more the original applies none, so isolated hits in a sparse pattern all sound the same. That is how the unit sounded on such patterns.
+- **Faster Dec Lo on H1 and t1**: on these two waves the Dec Lo part of a linear decay runs twice as fast as on the other waves. It shapes their decay, and the factory presets were voiced with it.
+- **Punch threshold on retrigger (A2, A3, A6)**: on a fast retrigger the original scales the old punch part once more, which moves the point where the oscillator phase is reset. It changes how rolls and flams on these waves sound.
+
+Correction lists: the five design curves without a closed formula (waveshaper, drive, makeup, EQ band gain, EQ high-Q frequencies) stay in the public spec as a fitted formula plus a short list of one-step corrections, so the engine matches the original bit for bit. The corrections are adjustments to our formula, not copied table values.
+
 ## 9. Brand: logo and colours (2026-12-12)
 
 Erik made the logo: [assets/brand/syd-drums-logo.png](../assets/brand/syd-drums-logo.png) (4178 x 896, white lowercase "syd drums" with the line "lloyd stellar percussion plugin" on red).
