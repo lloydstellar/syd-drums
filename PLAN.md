@@ -98,6 +98,7 @@ Behaviour that differs on purpose (decision 8): sample-accurate note starts, sim
 - **Two modes**: Kit (six channels in one instance) and Single channel (one instance per Drum Rack pad, so Push, choke groups and per-pad tracks work the normal Live way).
 - **Outputs**: stereo main plus optional six stereo channel outputs.
 - **Presets**: kit presets and channel presets, a USER bank as JSON in the user's data folder (as in Thrift Store FM), next/previous buttons, INIT.
+- **Randomizer** (decision 12): one button per channel and one for the whole kit, values drawn from real factory sounds, undo, store the result in the USER bank.
 - **Import**: `.nd2_bank` and `.nd2p` files and Nord Drum 2 SysEx dumps, so owners can load their own banks.
 - **Update check**: as in decision 6.
 - **Ableton extras**: a ready-made Instrument Rack with the panel set up and 16 macros, and a six-pad Drum Rack. Live shows nothing for plugins with more than 64 parameters until they are configured, so these presets matter.
@@ -114,7 +115,8 @@ Following decision 5:
 
 ### Phase 6: sounds
 
-- Our own kits for electro and techno, made in Syd Drums and checked by rendering. No Clavia factory presets are shipped (decision 1); owners import their own banks.
+- FACTORY bank: the 200 Clavia factory programs, unchanged, with our own names and possibly a new order, documented in `docs/presets.md` (decision 13).
+- TECHNO/ELECTRO bank: shared presets from other users where the license or the author allows it, completed with our own sounds (decision 13).
 - A small set of starting points per channel type (kick, snare, clap, hats, toms, percussion), so the Channel presets are useful from day one.
 
 ### Phase 7: validation
@@ -137,7 +139,6 @@ Following decision 5:
 
 ### Later (1.x)
 
-- Randomize per channel and per section, with locks.
 - Per-hit random variation of pitch, decay and noise colour (Live can only vary velocity).
 - Eight internal macros and an A/B kit morph, built as modulation so they don't clutter Live's parameter list.
 - Undo/redo and A/B compare.
@@ -145,11 +146,9 @@ Following decision 5:
 
 ## Open questions for Erik
 
-1. **Bend limit**: on the FM and partial-bank waves the original never limits upward bends (it reads the limit from empty flash). That changes how those sounds behave, so I'd keep it. Agreed?
-2. **Random variation per hit**: the partial bank, r1/r2 and some FM waves vary their partial levels randomly on every hit. I'd keep that (it's part of the sound), with our own random generator. Agreed?
-3. **Two hidden waves**: wave codes 19 and 20 are complete waves the original's panel skips. Offer them as two extra waves?
-4. **Old material**: do you have `.nd2_bank` backups or recordings of your own unit? Banks are good test material, recordings help with the analog output stage.
-5. **Factory presets**: decision 1 says we don't ship them. Thrift Store FM does ship its ROM presets (the way Dexed does with DX7 presets). If you want the same here, it's a separate decision.
+Answered on 12 December 2026 (decisions 10 and 11): keep the bend behaviour, keep per-hit random variation with our own simple generator, offer the two hidden waves as extras, no old banks or recordings exist, and there will be a USER bank.
+
+Preset banks: settled in decision 13.
 
 ## Risks
 

@@ -14,7 +14,7 @@ There are two repositories:
 Rules for this repository:
 
 - No firmware, decompiled code or Clavia files, and no tables copied from the firmware. Tables are generated from formulas fitted to the measured ones.
-- No Clavia factory presets. Users can import their own `.nd2_bank` files.
+- Clavia's factory programs ship unchanged as a separate bank (see decision 13). Users can also import their own `.nd2_bank` files.
 - No "Nord" in the product name, UI or visual design.
 - The history is audited before the repository goes public.
 
@@ -93,3 +93,33 @@ Erik made the logo: [assets/brand/syd-drums-logo.png](../assets/brand/syd-drums-
 - The logo is the input for the Impeccable design step (decision 5): every design direction uses this red and the logo, and the manual and other documents follow the same colours.
 - **Interface typeface**: free choice, not tied to the logo's typeface. Pick a clear, highly legible face that reads well at small sizes on a plugin panel.
 - The interface is designed from scratch as a modern VST3/AU plugin and looks nothing like the hardware's panel.
+
+## 10. Engine details (2026-12-12)
+
+- **Bend limit**: on the FM and partial-bank waves the original never limits upward bends. Syd Drums keeps that behaviour.
+- **Random variation per hit**: the partial bank, r1/r2 and some FM waves vary their partial levels randomly on every hit. Syd Drums keeps this with its own simple random generator (a small xorshift-style generator). The statistics match the original; the exact sequence doesn't need to.
+- **Hidden waves**: wave codes 19 and 20 are complete waves that the original's panel skips. Syd Drums offers them as two extra waves after the 38 originals.
+- **No hardware material**: there are no `.nd2_bank` backups or recordings of Erik's unit. The reference emulator and the factory banks are the only test material.
+
+## 11. User bank (2026-12-12)
+
+A USER bank where people store their own kits, as in Thrift Store FM: JSON in `Lloyd Stellar/Syd Drums/` in the user's data folder (Windows `%APPDATA%`, macOS `~/Library/Application Support`, Linux `~/.config`), shared between projects. Empty slots are called INIT.
+
+## 12. Randomizer: simple, for people who don't program synths (2026-12-12)
+
+The randomizer is for people who don't know how to program this synth but want to find interesting sounds and keep them. It stays simple:
+
+- **One button per channel** gives that channel a new random sound. **One button for the whole kit** does all six channels at once.
+- Values are drawn from real factory sounds (1,200 channel sounds across the 200 programs), so the results stay usable instead of pure noise.
+- **Undo** steps back to the previous sound, so trying is risk-free.
+- A sound you like is stored in the USER bank (decision 11) like any other kit.
+- No locks, sections or settings. It's part of version 1.
+
+## 13. Preset banks (2026-12-12)
+
+- **FACTORY**: the 200 programs from Clavia's free Nord Drum 2 factory banks (v2.16), with unchanged sound settings. The originals have no names (only bank and program numbers), so every program gets a name of our own, and the order may change. They live in a separate data file, so the bank can be removed quickly if Clavia ever objects. `docs/presets.md` records where each program comes from (original bank and program number), what we named it, and the credit to Clavia.
+- **TECHNO/ELECTRO**: built from presets or banks that other Nord Drum 2 users have shared online, but only where the license allows redistribution or the author gives permission. Credit and the source go into `docs/presets.md`. If too little usable material turns up, we make the missing sounds ourselves, as with Thrift Store FM.
+- **USER**: see decision 11.
+
+Why: whether synth presets are protected by copyright is untested in court. Clavia hands out the factory banks for free, Thrift Store FM ships its ROM presets the same way, and tweaking the sounds would not make them safer, only worse.
+
