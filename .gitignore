@@ -1,0 +1,16 @@
+# Build output
+build/
+cmake-build-*/
+out/
+*.vst3/
+*.clap
+*.component/
+
+# IDE
+.vscode/
+.idea/
+*.user
+
+# OS
+.DS_Store
+Thumbs.db
