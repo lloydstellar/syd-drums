@@ -208,7 +208,8 @@ private:
     std::array<uint16_t, kNumChannels> chCounter_ {};
 
     // normal mode
-    std::vector<Pending> pending_;
+    std::vector<Pending> pending_, notes_; // reserved, so the audio thread does not allocate
+    std::vector<EchoTrigger> repeats_;
     EchoList echoList_;
 
     // reference mode

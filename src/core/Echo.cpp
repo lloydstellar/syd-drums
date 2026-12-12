@@ -69,17 +69,17 @@ bool due(int ch, int32_t& vel, int32_t& rem, int32_t pitch, const EchoChannelPar
 void EchoList::append(const Record& r)
 {
     if (list_.size() >= kCapacity)
-        list_.pop_front();
+        list_.erase(list_.begin()); // the oldest pending record makes room (echo.md 5)
     list_.push_back(r);
 }
 
 void EchoList::purge(int ch)
 {
-    std::deque<Record> keep;
-    for (auto& r : list_)
-        if (r.ch != ch)
-            keep.push_back(r);
-    list_ = std::move(keep);
+    size_t keep = 0;
+    for (size_t i = 0; i < list_.size(); ++i)
+        if (list_[i].ch != ch)
+            list_[keep++] = list_[i];
+    list_.resize(keep);
 }
 
 bool EchoList::anyDue(uint64_t now, int ch) const

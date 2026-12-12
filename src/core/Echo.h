@@ -6,7 +6,7 @@
 
 #include <array>
 #include <cstdint>
-#include <deque>
+#include <vector>
 
 namespace syd
 {
@@ -49,20 +49,28 @@ public:
         uint64_t due; // frame position, 32 fractional bits
     };
 
+    EchoList()
+    {
+        list_.reserve(kCapacity);
+        again_.reserve(kCapacity);
+    }
+
     void append(const Record& r);
     void purge(int ch);
     bool anyDue(uint64_t now, int ch) const;
     // Processes all records due at `now` in append order; `interval` gives the re-append
-    // interval (32 fractional bits) at the time of use.
+    // interval (32 fractional bits) at the time of use. No allocation.
     template <typename Params, typename Interval, typename Fire>
     void process(uint64_t now, const Params& params, Interval interval, Fire fire)
     {
-        std::deque<Record> stay, again;
-        for (Record r : list_)
+        size_t keep = 0;
+        again_.clear();
+        for (size_t i = 0; i < list_.size(); ++i)
         {
+            Record r = list_[i];
             if (r.due > now)
             {
-                stay.push_back(r);
+                list_[keep++] = r;
                 continue;
             }
             EchoTrigger t {};
@@ -72,18 +80,18 @@ public:
             if (more)
             {
                 r.due += interval();
-                again.push_back(r);
+                again_.push_back(r);
             }
         }
-        list_ = std::move(stay);
-        for (auto& r : again)
+        list_.resize(keep);
+        for (auto& r : again_)
             append(r);
     }
     size_t size() const { return list_.size(); }
-    const std::deque<Record>& records() const { return list_; }
+    const std::vector<Record>& records() const { return list_; }
 
 private:
-    std::deque<Record> list_;
+    std::vector<Record> list_, again_;
 };
 
 class EchoRing

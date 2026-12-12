@@ -21,6 +21,10 @@ bool isNoiseEnvParam(Param p)
 Engine::Engine(bool referenceMode) : reference_(referenceMode), output_(referenceMode)
 {
     busEnabled_.fill(true);
+    pending_.reserve(256);
+    notes_.reserve(256);
+    repeats_.reserve(EchoList::kCapacity);
+    starts_.reserve(256);
     output_.setMaster(global_.masterLevel);
     for (int ch = 0; ch < kNumChannels; ++ch)
     {
@@ -407,18 +411,18 @@ void Engine::boundaryNormal()
         runGroup(ch, n);
     }
 
-    std::vector<Pending> notes;
-    notes.swap(pending_);
-    for (const auto& p : notes)
+    notes_.swap(pending_); // both keep their reserved capacity
+    pending_.clear();
+    for (const auto& p : notes_)
     {
         pitchOffset_[size_t(p.ch)] = p.pitch;
         startHit(p.ch, p.vel7);
     }
-    std::vector<EchoTrigger> repeats;
+    repeats_.clear();
     echoList_.process(
         now, [this](int ch) { return echoParams(ch); }, [this] { return echoInterval(); },
-        [&](const EchoTrigger& t) { repeats.push_back(t); });
-    for (const auto& t : repeats)
+        [&](const EchoTrigger& t) { repeats_.push_back(t); });
+    for (const auto& t : repeats_)
         startEcho(t);
 }
 
