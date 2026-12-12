@@ -65,7 +65,7 @@ This is a quadratic polyBLEP spread over two samples on each side of the edge. E
 
 **Pulse (A6).** pulse = saw(phi + 2 * PW) - saw(phi) with PW = (100 - Spectra) * 0.005 of a period (in phase units, PW * 65536). Width 50 % at Spectra 0, 25 % at 50, 0.5 % at 99. The width is not modulated by any envelope.
 
-**Sine (A1).** Interpolated table read (tone-common 12).
+**Sine (A1).** Interpolated table read (tone-common 13).
 
 ## 5. Timbre lowpass (A2 to A6)
 

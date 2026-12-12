@@ -14,7 +14,12 @@ This folder describes the Syd Drums sound engine well enough to build it from sc
 | `click.md` | The click generator and its 36 types |
 | `echo.md` | The re-trigger echo: tempo grid, feedback curve, repeat counts, mute group interaction |
 | `effects-and-output.md` | Mix law, distortion (driv, Srr, rinG), click insertion, EQ, level, pan, master, smoothing, output scaling and clipping, multi-out, resampling |
-| `tone-common.md` and the other `tone-*.md` files | The tone models (written separately). They define the tone output `tone_c`, the tone amplitude envelope (Tone Decay E/L, Tone Dec Lo), pitch, bend, punch, timbre and the per-model velocity terms |
+| `tone-common.md` | What all tone models share: wave list, pitch, bend, punch, velocity terms, amplitude and timbre envelopes, Dec Lo, retrigger, Mix tone gain, random variation, the shared sine table |
+| `tone-analog.md` | A1..A6 |
+| `tone-tbridge-ring.md` | t1, r1, r2 |
+| `tone-fm.md` | F1..F6 and C3 |
+| `tone-cymbal.md` | C1, C2 |
+| `tone-partials.md` | H1..H7, P1..P4, d1..d9 and the two extra waves |
 
 ## Conventions
 
@@ -69,11 +74,13 @@ Each channel keeps a 16-bit frame counter `n` (see "Per-channel counters" below 
 
 | Condition on the new `n` | Task group | Used by |
 |---|---|---|
-| `n` odd | Fs/2 | noise envelope step, click excitation decay and sine oscillator |
-| `n ≡ 2 (mod 4)` | Fs/4 | click pulse counter, level/pan smoothers |
-| `n ≡ 8 (mod 16)` | Fs/16 | click chirp glide, then note starts (reference mode) |
-| `n ≡ 16 (mod 32)` | Fs/32 | noise filter coefficient update, tone pitch refresh, punch, bend decay (tone files) |
-| `n ≡ 128 (mod 256)` | Fs/256 | envelope renormalisation (noise envelope, bend) |
+| `n` odd | Fs/2 | noise envelope step, click excitation decay and sine oscillator, tone envelopes of the Fs/2 models |
+| `n ≡ 2 (mod 4)` | Fs/4 | click pulse counter, level/pan smoothers, tone envelopes of the Fs/4 models |
+| `n ≡ 8 (mod 16)` | Fs/16 | click chirp glide, tone oscillator helpers, then note starts |
+| `n ≡ 16 (mod 32)` | Fs/32 | noise filter coefficient update, tone pitch refresh, punch, bend envelope |
+| `n ≡ 128 (mod 256)` | Fs/256 | envelope renormalisation (noise and tone envelopes, bend) |
+
+Which tone task runs at which rate is listed in `tone-common.md` section 1.
 
 The conditions never overlap, so at most one group runs per boundary. A note start is applied at a boundary, after that boundary's task group, so it affects the next frame rendered.
 

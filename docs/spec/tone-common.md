@@ -14,13 +14,13 @@ The target is a sample-by-sample match with the reference emulator (decision 3).
 
 **Sample rate.** Fs = 78,000,000 / 2048 = 38,085.9375 Hz. Every tone model runs at this rate in integer arithmetic. Resampling to the host rate happens after the channel sum.
 
-**Fixed point.** "Q15 value x" means x / 32768; 1.0 is written for 32767 where a Q15 word must hold it. The original engine works with 16-bit words, 40-bit saturating accumulators and convergent rounding (round half to even) where a result is rounded. A product of two Q15 words is a Q30 value; "rounded to Q15" means shifted right by 15 with convergent rounding unless a section says otherwise.
+**Fixed point.** "Q15 value x" means x / 32768; 1.0 is written for 32767 where a Q15 word must hold it. The original engine works with 16-bit words, 40-bit saturating accumulators and convergent rounding (round half to even) where a result is rounded. Word formats and the meaning of a fractional product follow [README.md](README.md) (a Q15 x Q15 product is held as a Q31 value in an accumulator). "Rounded to Q15" means taking the upper 16 bits with convergent rounding unless a section says otherwise.
 
 **Phase.** Every oscillator is a 16-bit unsigned phase accumulator that wraps modulo 65536 (65536 = one cycle). The per-sample increment `inc` is an integer in 0..32767, so f = inc * Fs / 65536 (steps of 0.5811 Hz, maximum just under Fs/2). Some models describe the phase as a signed ramp phi = 2 * (phase / 65536) - 1 in [-1, 1); this is the same 16-bit word read as a signed number with the top bit flipped.
 
-**Output scale.** Each model delivers one signed value per sample, the tone signal y, where 1.0 is the full scale of the channel's 32-bit word (Q31). The channel tail (separate spec) adds the noise signal and divides by 4, then applies distortion, click, EQ, level and pan. A full-velocity hit without punch reaches about 0.25 (FM models) to 0.5 (single-sine models) of this scale.
+**Output scale.** Each model delivers one signed value per sample, the tone signal y, where 1.0 is the full scale of the channel's 32-bit word (Q31). The channel tail ([effects-and-output.md](effects-and-output.md)) adds the noise signal and divides by 4, then applies distortion, click, EQ, level and pan. The analog-family notes state their gains at the tail input without naming the word; this spec assumes the same Q31 scale for all families (gap G-C17). A full-velocity hit without punch reaches about 0.25 (FM models) to 0.5 (single-sine models) of this scale.
 
-**Velocity.** v is the trigger velocity as a Q15 fraction. From MIDI, v = velocity * 256 / 32768 = velocity / 128 (127 gives 0.9922); the channel's velocity curve (voice-start spec) is applied first.
+**Velocity.** v is the trigger velocity as a Q15 fraction. From MIDI, v = velocity * 256 / 32768 = velocity / 128 (127 gives 0.9922); the channel's velocity curve ([voice.md](voice.md)) is applied first.
 
 **Tone parameters** (raw values as stored in a program):
 
@@ -224,7 +224,7 @@ The decay quantities are mixed with these weights before use: for E, x = w_hi * 
 
 ### 5.7 Block exponent
 
-The original keeps each channel's amplitudes as 16-bit words that share one block exponent. Every 256 samples, if all amplitude parts of the channel are below 0.5, all of them are doubled and the exponent counter goes up by one, at most 16 times. A hit resets the counter to 0. The counter n is also the "how far has the previous sound decayed" measure used by the per-hit random variation (section 10): n steps mean about n * 6 dB.
+The original keeps each channel's amplitudes as 16-bit words that share one block exponent. Every 256 samples, if all amplitude parts of the channel are below 0.5, all of them are doubled and the exponent counter goes up by one, at most 16 times. A hit resets the counter to 0. The counter n is also the "how far has the previous sound decayed" measure used by the per-hit random variation (section 11): n steps mean about n * 6 dB.
 
 A floating-point version can ignore the block exponent. A bit-exact version must keep it, including which values are doubled and the precision lost at each step (gap G-C11).
 
@@ -268,13 +268,19 @@ The research notes describe the same operation with different divisors in differ
 
 ## 9. Mix tone gain
 
-The Mix parameter belongs to the channel spec, which computes the tone gain G and hands it to the tone model:
+The Mix parameter belongs to [effects-and-output.md](effects-and-output.md) section 1, which defines the tone gain G; the tone model applies it:
 
     G = (Mix / 20)^2 for Mix <= 20, G = 1.0 for Mix > 20
 
-Each model multiplies its output by G as its last step (the formulas in the family files show where). The Q15 form of G and the rate at which a changed Mix reaches the tone model are owned by the channel spec (gap G-C13).
+Each model multiplies its output by G as its last step (the formulas in the family files show where). G is not smoothed. Its Q15 form and the moment a changed Mix reaches the tone model are owned by effects-and-output.md (gap G-C13).
 
-## 10. Per-hit random variation
+## 10. Mute group choke and live edits
+
+**Choke.** When a mute-group hit chokes a channel ([voice.md](voice.md) section 7), its tone envelope is released fast. The tone research notes do not describe this release (rate, shape, whether the punch part and the timbre envelope are cut too). Proposal until the research side confirms: the same fast release as the noise envelope (about 5.4 ms from full level, [envelopes.md](envelopes.md) section 7) applied to every amplitude part of the tone model (gap G-C15).
+
+**Live edits.** The tone notes say which values are fixed at the hit: the strike amplitudes, the open count K, the Dec Lo weights and the decay coefficients (recomputed only at a hit), and the t1 crossfade. Values recomputed on their periodic update from the current parameter values: the phase increments (Pitch, Bend, Spectra, every 32 samples), the analog and cymbal lowpass coefficients (Timbre, Timb Env) and the FM index. For the others the original's behaviour is not stated (gap G-C16). In normal mode Syd Drums latches hit-shaping parameters at note start (README, reference mode item 5).
+
+## 11. Per-hit random variation
 
 The partial bank, r1/r2, F3, F4 and C3 vary their partial or voice levels a little on every hit. The original draws the values from one linear congruential generator shared by all channels and other code, so the exact sequence depends on the whole history of the instrument. Syd Drums keeps the effect but uses its own generator (decision 10); only the statistics need to match.
 
@@ -286,11 +292,11 @@ The partial bank, r1/r2, F3, F4 and C3 vary their partial or voice levels a litt
 
 The state is seeded at engine reset with a fixed non-zero value per channel (for example 0x12345678 + channel number * 0x9E3779B9, never 0), so offline renders repeat exactly. Every hit draws exactly the number of values the model specifies (one per varied partial or voice, in partial order), even when the depth is zero, so the draw count does not depend on the history.
 
-**Required statistics.** U is uniform over 65536 equally spaced values in [-1, 1), independent between draws. The depth that scales U depends on n, the block-exponent count of section 5.7 at the moment of the hit (n * 6 dB = how far the previous sound had decayed): depth factor (1 - 2^-n). A hit right after another (n = 0) gets no variation; a hit into a decayed channel gets the full depth. The per-model formulas are in the family files.
+**Required statistics.** U is uniform over 65536 equally spaced values in [-1, 1), independent between draws. The depth that scales U depends on n, the block-exponent count of section 5.7 at the moment of the hit (n * 6 dB = how far the previous sound had decayed): depth factor (1 - 2^-n). A hit right after another (n = 0) gets no variation; a hit into a decayed channel gets the full depth (the partial bank's formula has an unresolved quirk at n = 16, tone-partials.md gap G-P6). The per-model formulas are in the family files.
 
 **Testing.** The generator sits behind an interface so the test harness can feed the values the reference emulator drew. Then a random-variation hit can be compared bit for bit too.
 
-## 11. Interface labels and unused controls
+## 12. Interface labels and unused controls
 
 The label above the Spectra and Timbre knobs follows the selected wave (decision 15). Unused controls are greyed out. Bend, Bend Time, Pitch, Decay, Decay type and Dec Lo work on every wave.
 
@@ -309,7 +315,7 @@ The label above the Spectra and Timbre knobs follows the selected wave (decision
 | H2 to H7 | Stretch | Partials | Brightness | Upper decay | none |
 | P1 to P4, d1 to d11 | Overtone tune | Partials | Brightness | Upper decay | none |
 
-## 12. Shared sine source
+## 13. Shared sine source
 
 All sine oscillators read one 2048-entry table of one sine cycle, s[n] for n = 0..2047, in Q15. The 16-bit phase splits into an 11-bit index (phase >> 5) and a 5-bit fraction (phase & 31). Two read modes:
 
@@ -320,9 +326,9 @@ The output for a sample uses the phase before that sample's increment is added. 
 
 Proposed table: s[n] = round(32767 * sin(2 * pi * n / 2048)). The original builds its table at power-on; whether its values, its phase convention and the interpolation rounding are exactly these is gap G-C14 (the partial-bank notes mention a "table phase convention" without describing it). This is the first thing to check against the reference, because every sine model depends on it.
 
-## 13. Exactness gaps (common)
+## 14. Exactness gaps (common)
 
-- **G-C1** Phase of the periodic updates (Fs/2, Fs/4, Fs/16, Fs/32, Fs/256) relative to the hit sample. The original starts voices on its own grid; Syd Drums starts them sample-accurately (decision 8), so the reference comparison must align the hit and define where the first update falls. Needed: the update order inside one sample and the counter phase at a hit.
+- **G-C1** Phase of the periodic updates relative to the hit. [README.md](README.md) "Frame grid" fixes the channel frame counter and puts the tone pitch refresh, pitch punch and bend decay at n = 16 (mod 32), renormalisation at n = 128 (mod 256) and note starts at n = 8 (mod 16). Which group runs the tone envelope ticks (Fs/2, Fs/4), the Fs/16 helpers and the timbre filter update, and in which order inside a group, is not in the tone notes.
 - **G-C2** Rounding of the C1/C2 linear pitch formula and of the C3 exponential pitch formula (only the formulas are known). The first formula of 3.2 is stated as exact (to within 0.5, so ties need checking).
 - **G-C3** Intermediate rounding of all multiplication chains: inc0 (bend times punch), v^2, v^4, lin2, the Dec Lo weights.
 - **G-C4** BendDepth table: the 1.55-power fit matches the 13 published points within 0.25 %; maximum error over all 101 values, and the mantissa/exponent quantisation and how B * e_b * b is multiplied out, are not known.
@@ -335,4 +341,7 @@ Proposed table: s[n] = round(32767 * sin(2 * pi * n / 2048)). The original build
 - **G-C11** Block exponent: the exact doubling test, which values take part, how the low bits are handled.
 - **G-C12** Sine merge: the angle divisor m per use (the notes disagree), the arcsine/cosine resolution, the division rounding and the exact branch test.
 - **G-C13** Mix tone gain: Q15 form and update timing (channel spec).
-- **G-C14** The shared sine table (section 12).
+- **G-C14** The shared sine table (section 13).
+- **G-C15** Fast release of the tone envelope on a mute-group choke: not in the tone research notes.
+- **G-C16** Which tone parameters the original reads continuously and which only at a hit, beyond those listed in section 10.
+- **G-C17** Output scale of the analog family relative to the Q31 channel word (the analog notes give gains "at the channel-tail input" without naming the scale; the partial-bank and FM notes use the Q31 word).

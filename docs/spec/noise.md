@@ -110,11 +110,11 @@ base = (Filter Freq F == 50) ? 32767 : 655 * F              F = 0..50
 amt  = Filter Env E: E = 0 -> -32767, E = 100 -> +32767,
        otherwise (E - 50) * 655                              E = stored 0..100 (display -50..+50)
 s    = clip(base + qmul(amt, e), -32768, 32767)              e = current noise envelope value (Q15, includes velocity)
-W0   = max(0, round(s * scale / 32768) + offset)             scale, offset per type (5.2)
-i    = floor(W0 / 64)                                        cutoff index 0..511
+cw   = max(0, round(s * scale / 32768) + offset)             scale, offset per type (5.2)
+i    = floor(cw / 64)                                        cutoff index 0..511
 ```
 
-The sum `base + amt * e` is clipped before the type scaling and `W0` cannot go below 0, so the effective control range is 0..1. With `E = +50` and `e = 1` the control moves across the whole range (512 index steps, 50 Hz to 17.1 kHz); `E = -50` moves it down by the same amount. Because `e` carries the velocity, the sweep depth is linear in velocity.
+The sum `base + amt * e` is clipped before the type scaling and `cw` cannot go below 0, so the effective control range is 0..1. With `E = +50` and `e = 1` the control moves across the whole range (512 index steps, 50 Hz to 17.1 kHz); `E = -50` moves it down by the same amount. Because `e` carries the velocity, the sweep depth is linear in velocity.
 
 ### 5.2 Type scaling
 
@@ -158,14 +158,14 @@ Qw     = lo + (hi - lo) * (1 - (1 - q)^2)           per type, (lo, hi) / 32768:
 n_mix  = 1 for Mix <= 20,  (40 - Mix) / 20 for Mix > 20        (Mix stored 0..40, 0 = noise only)
 n      = n_mix^2 for the one-section types (LP12, bP6, HP12)
          n_mix   for the two-section types (applied in both sections, so n_mix^2 in total)
-c      = W0 / 32768                                  the cutoff control word of 5.1
+c      = cw / 32768                                  the cutoff control word of 5.1
 G = n * Qw                                           LP12, LP24
 G = n * Qw * 2R / D                                  bP6, BP12   (D from the previous update)
 G = n * Qw * (1 - 0.9766 * (c/4 + c^2/4 + c^3/2))   HP12, HP24
 G = n * Qw * (1 - c * (R - R^2))                     HPhc
 ```
 
-Resulting levels per section: LP gain at DC = `4 Qw n` (LP12 at Res 0: 0.68 n); BP peak gain = `2 Qw n`, independent of cutoff and resonance; HP gain at Nyquist = `D^2 G` (the polynomial compensates the growth of `D^2` with cutoff). For every type the overall Mix law on the noise is `n_mix^2`, the mirror of the tone law (`effects-and-output.md`).
+Resulting levels per section: LP gain at DC = `4 Qw n` (LP12 at Res 0: 0.68 n); BP peak gain = `2 Qw n`, independent of cutoff and resonance; HP gain at Nyquist = `D^2 G` (the polynomial compensates the growth of `D^2` with cutoff). For every type the total Mix law on the noise is `n_mix^2`, the mirror of the tone law (`effects-and-output.md`).
 
 ## 8. Behaviours to keep
 

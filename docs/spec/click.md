@@ -98,7 +98,7 @@ ph_a = (ph_a + inc_a) mod 65536
 ph_b = (ph_b + inc_b) mod 65536
 ```
 
-`S(ph)` is a 2048-entry sine table indexed by `ph >> 5`, with values `round(A * sin(2 pi i / 2048))` (amplitude `A` and rounding: gap 2).
+`S(ph)` is a 2048-entry sine table indexed by `ph >> 5` (no interpolation). It is assumed to be the shared sine table of `tone-common.md` section 13, proposed there as `round(32767 * sin(2 pi i / 2048))` (gap 2).
 
 **Fs/4** (`n ≡ 2 mod 4`): `cnt = max(cnt - 2, 0)`.
 

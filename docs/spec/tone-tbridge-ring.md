@@ -72,7 +72,7 @@ The ratios are model parameters. Their integer form and the way the increments a
     w_1 = min(1, 1 + U_1 * (1 - 2^-n) / 2)
     w_k = min(1, 1 + U_k * (1 - 2^-n))     for k = 2..9
 
-U_k from the channel's generator (tone-common 10), one draw per partial 1..9 in order, n the block-exponent count at the hit. Because of the min, the variation only ever lowers a partial (by up to 50 % for partial 1 and up to 100 % for the others after a long silence).
+U_k from the channel's generator (tone-common 11), one draw per partial 1..9 in order, n the block-exponent count at the hit. Because of the min, the variation only ever lowers a partial (by up to 50 % for partial 1 and up to 100 % for the others after a long silence).
 
 All r1/r2 envelopes, including the timbre envelope, update at Fs/4 with the Fs/2 step sizes, so their times are twice those of tone-common 5 and 6 (stated for punch and timbre envelope; for the body see gap G-C10).
 

@@ -104,7 +104,7 @@ The envelope follows the rule above; the timbre envelope takes e + v/4 on a soft
 
 ## 8. Exactness gaps
 
-- **G-Y1** Positive bend scaling: the notes give "0x210/32768 * 2" and also "about 1/62". 528/32768 is 1/62.06; with the extra factor 2 it would be 1/31. The bend test above assumes 1/62.
+- **G-Y1** Positive bend scaling: the notes give "528/32768 times 2" and also "about 1/62". 528/32768 is 1/62.06; with the extra factor 2 it would be 1/31. The bend test above assumes 1/62.
 - **G-Y2** Rounding of b = 224 + 800 * i / 255 and of the partial chain.
 - **G-Y3** Resonator difference equations, and the exact c2/c3 table (the cubic fits are off by up to 25 and 7 LSB).
 - **G-Y4** Exact Q15 values of the lowpass, highpass and resonator constants (derived here from five-digit decimals), and the lowpass coefficient rounding.

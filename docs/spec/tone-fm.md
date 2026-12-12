@@ -29,7 +29,7 @@ All punch modes work. Bend works; only C3 limits upward bends (section 6).
 
 **Index.** Tl = lin2(Timbre), TEl = lin2(Timb Env) (tone-common 7), e = the timbre envelope (tone-common 6, Fs/2, T60 7 ms at Timb Dec 0, 0.42 s at 25, 5.9 s at 50). An index I in Q15 turns into a frequency deviation of I * Fs/2, that is an increment term I * 32768 * sin(modulator). Whether Tl + e * TEl saturates at 1.0 is gap G-F3.
 
-**Operators.** Each operator is a 16-bit phase accumulator. Carriers read the sine table with interpolation, modulators without (tone-common 12). Operator phases run freely; only a carrier's phase is changed, and only at a hit (section 5).
+**Operators.** Each operator is a 16-bit phase accumulator. Carriers read the sine table with interpolation, modulators without (tone-common 13). Operator phases run freely; only a carrier's phase is changed, and only at a hit (section 5).
 
 **Carrier amplitude at a hit.** For each carrier:
 
@@ -94,7 +94,7 @@ S is the Spectra raw value. The F4 factors are given in the research notes. The 
 
     w_k = 0.5 + U_k * depth * (1 - 2^-n) / 2
 
-with U_k from the channel's generator (tone-common 10, one draw for voice 0 and one for voice 1), depth from the table and n the block-exponent count at the hit. Right after another hit (n = 0) the weights are 0.5; a hit into a decayed voice varies them by up to +-0.125. The weight changes the level and the punch ceiling Mmax, not the pitch.
+with U_k from the channel's generator (tone-common 11, one draw for voice 0 and one for voice 1), depth from the table and n the block-exponent count at the hit. Right after another hit (n = 0) the weights are 0.5; a hit into a decayed voice varies them by up to +-0.125. The weight changes the level and the punch ceiling Mmax, not the pitch.
 
 A full-velocity hit without punch peaks at (4/3) * 3 * (0.5/2)/4 = 0.25 of full scale.
 
