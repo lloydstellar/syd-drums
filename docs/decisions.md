@@ -150,3 +150,26 @@ Input for the Impeccable designs (decision 5) and for building the real interfac
 - **Audition**: clicking a channel's hit light plays that channel at a medium velocity, so sounds can be tried without a MIDI clip.
 - **Channels**: copy and paste a whole channel, also between kits.
 - **Undo/redo** for edits and randomizer steps (decision 12).
+
+## 15. Interface layout: a tab per channel, structure learned from an existing editor (2026-12-12)
+
+Reference: the third-party "Editor for Nord Drum 2" (nord-drum-editor.jimdofree.com). A screenshot is kept privately in the research repository (`work/notes/ui-reference/`), not here. We don't copy its look; we learn from its structure.
+
+What works in that editor and carries over:
+
+- **Grouping follows the engine**: per sound a NOISE block (filter freq, filter env, attack/rate, decay, resonance, dec lo, plus filter type, decay type and attack mode), a large MIX knob between noise and tone, a TONE block (dec lo, timbre, decay, punch, decay type, wave; spectra, timbre env, timbre decay, bend, bend time, pitch), a CLICK block (level, type) and an effects/mix block (distortion amount and type, EQ gain and frequency, echo feedback and amount, level, pan).
+- **No hidden layers**: every parameter has its own control; stepped choices (filter type, wave, click type) show their current value in a small read-out.
+- **Per-sound actions**: random, save and load on each sound, and a kit-level save/load.
+- **A read-out of the last touched parameter** with its name and value.
+
+What it gets wrong, and what Syd Drums does instead:
+
+- **All six sounds on one page** makes every control tiny (about 210 controls). Syd Drums uses **a tab per channel**: a row of six channel tabs along the top, and the selected channel shown large below, with all its controls.
+- **Each tab is a small channel strip**, not just a label: channel number and name, MIDI note (C1 to F1), a hit light that also auditions the sound when clicked (decision 14), mute and solo, and a level meter. So the whole kit stays visible while one channel is edited.
+- **A KIT tab next to the six channel tabs**: six columns with the 8 quick controls per channel (decision from the UI research), level, pan and mute group, for quick kit-wide adjustments.
+- **Cryptic labels** (F-FQ, ANMT, T-DEC) become short readable words in the DIN label font (decision 9): FREQ, AMOUNT, TIMBRE DECAY. The parameter read-out shows the full name.
+- **Labels that change with the wave**: Spectra and Timbre mean something different per wave (detune, pulse width, FM ratio, resonance centre; filter, FM amount, oscillator mix). The label above the knob follows the selected wave, and controls a wave doesn't use (Timbre on A1) are shown greyed out.
+- **Values with units**: pitch as note name plus Hz, times in ms or s, cutoff and EQ in Hz, gain in dB, wave names in full next to the code ("A3 Saw").
+- **Visual feedback the editor lacks**: a drawing of the noise envelope (attack, decay, type, LFO and clap modes), the tone decay and the filter curve, updating while you turn a knob.
+- **Missing parameters** in that editor (echo tempo, filter env polarity shown clearly, mute group, velocity curve, MIDI note) all get a visible place.
+- **Signal-flow order inside a channel**, left to right: TONE, MIX, NOISE, CLICK, then DIST, EQ, ECHO and OUTPUT (level, pan).
