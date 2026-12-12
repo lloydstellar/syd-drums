@@ -107,5 +107,6 @@ struct GlobalParams
     bool echoSync = true;
     int echoTempo = 90;
     int echoDivision = 2;
+    int midiChannel = 0; // note map channel: 0 = omni, 1..16 (plugin state, not a host parameter)
 };
 } // namespace syd
