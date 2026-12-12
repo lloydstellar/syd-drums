@@ -152,7 +152,7 @@ Formatting rules: times below 10 ms with one decimal ("4.1 ms"), below 1 s as wh
 | D8 | Dist Amount | number; for S&H also the hold rate `Fs * R(a) / 65536`; for RING the carrier `Fs * inc(a) / 65536` (`effects-and-output.md` 3) |
 | D9 | EQ Freq | `f0 = 187.358977 * 1.0867358333^f - 137.953441` Hz (`effects-and-output.md` 5.2), three significant digits (49.4 Hz to 11.9 kHz). The original's panel labels differ by up to 6 %; we show the real value |
 | D10 | Echo BPM | `r + 30` up to 470, `2r - 440` up to 520, `5r - 2000` up to 540, `10r - 4700` up to 570 (`echo.md` 2) |
-| D11 | Level | number, plus `40 * log10(L / 50)` dB ("-6.0 dB" at 35; OFF at 0) |
+| D11 | Level | number, plus `40 * log10(L / 50)` dB ("-6.2 dB" at 35; OFF at 0) |
 | D12 | Pan | `p < 20`: "L" and `20 - p`; `p = 20`: "C"; `p > 20`: "R" and `p - 20`. 0 is hard left |
 
 Full names for list values, for tooltips and the read-out: filter types "Low-pass 12 dB", "Low-pass 24 dB", "Band-pass 6 dB", "Band-pass 12 dB", "High-pass 12 dB", "High-pass 24 dB", "High-pass 24 dB with high cut"; modes "Attack-decay", "LFO saw down", "LFO saw up", "LFO triangle", "Clap 1".."Clap 9"; decay types "Exponential", "Linear", "Gate"; distortion "Drive", "Sample and hold", "Ring modulator"; punch "Off", "Level 1".."Level 3", "Octave up", "Octave down".
