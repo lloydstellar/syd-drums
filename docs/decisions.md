@@ -173,3 +173,10 @@ What it gets wrong, and what Syd Drums does instead:
 - **Visual feedback the editor lacks**: a drawing of the noise envelope (attack, decay, type, LFO and clap modes), the tone decay and the filter curve, updating while you turn a knob.
 - **Missing parameters** in that editor (echo tempo, filter env polarity shown clearly, mute group, velocity curve, MIDI note) all get a visible place.
 - **Signal-flow order inside a channel**, left to right: TONE, MIX, NOISE, CLICK, then DIST, EQ, ECHO and OUTPUT (level, pan).
+
+## 16. macOS installer and when to build for macOS and Windows (2026-12-12)
+
+- **macOS package**: the macOS build produces a `.pkg` installer, as in Thrift Store FM (`packaging/macos/make-pkg.sh`). It installs the VST3 in `/Library/Audio/Plug-Ins/VST3`, the AU in `/Library/Audio/Plug-Ins/Components` and the Standalone app in `/Applications`, each one optional in the installer. The bundles are ad-hoc signed; the AU carries the `network.client` entitlement so the update check works in sandboxed hosts (Logic on Apple Silicon). Without an Apple Developer account the package is not notarized, so the installation instructions explain how to allow it in macOS.
+- **Timing**: macOS and Windows builds start once the repository is public. GitHub-hosted runners (including macOS and Windows) are free for public repositories, while a private repository uses paid minutes, with macOS the most expensive. Until then development and testing happen on Linux.
+- **How**: both through GitHub workflows that only start by hand (`workflow_dispatch`), never on every push. Windows can also be built on Erik's own PC with `scripts/build-windows.ps1` (see `docs/BUILD_WINDOWS.md`).
+- **Consequence**: to test the macOS and Windows builds before version 1.0, the repository goes public at a beta (0.x) once the history audit is done, not only at the final release.

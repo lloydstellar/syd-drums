@@ -122,7 +122,7 @@ Following decision 5:
 ### Phase 7: validation
 
 - Comparison scripts in the research repository on every change to the core: module corpus and factory program renders.
-- `pluginval --strictness-level 10` with `LLOYDSTELLAR_NO_UPDATE_CHECK=1` (Linux here, macOS in the workflow), `auval` on macOS.
+- `pluginval --strictness-level 10` with `LLOYDSTELLAR_NO_UPDATE_CHECK=1` (Linux here; macOS and Windows once the repository is public), `auval` on macOS.
 - CPU check: six channels with the heaviest models (partial bank, FM) at 48 and 96 kHz.
 - Listening checks against old recordings of Erik's unit, if any turn up. If the unit gets repaired: measure the analog output stage and add it as a final filter.
 
@@ -134,7 +134,8 @@ Following decision 5:
 ### Phase 9: release
 
 - Audit the full git history of this repository for anything from the research side.
-- Packages: Linux (`scripts/package-linux.sh`), macOS and Windows (manual workflows or Erik's PC), each with the plugin, `INSTALL.txt`, `LICENSE.txt`, `THIRD-PARTY-NOTICES.txt` and the manual.
+- Go public at a beta (0.x) after the history audit, so macOS and Windows can be built for free on GitHub (decision 16). No macOS or Windows builds before that.
+- Packages: Linux (`scripts/package-linux.sh`), macOS as a `.pkg` installer that puts VST3, AU and the Standalone app in the right places (decision 16), Windows (manual workflow or Erik's PC). Each with the plugin, `INSTALL.txt`, `LICENSE.txt`, `THIRD-PARTY-NOTICES.txt` and the manual.
 - Make the repository public, put the packages online, then raise `syd-drums` in `updates.json`.
 
 ### Later (1.x)
