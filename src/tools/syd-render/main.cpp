@@ -394,6 +394,9 @@ int main(int argc, char** argv)
             std::fprintf(stderr, "unknown key %s\n", k.c_str());
             return 2;
         }
+    // The kit is loaded: its waves are selected now, as the reference renderer's program load
+    // does. A Wave change scheduled with --at goes through the deferred switch.
+    engine.finishWaveSwitches();
     // Scheduled changes are applied while rendering; check their keys now on a scratch engine.
     for (auto& c : changes)
     {

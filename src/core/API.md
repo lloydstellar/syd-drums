@@ -37,7 +37,7 @@ A note event or setting change made between two `renderFrame` calls applies to t
 | `setVelocityCurve(ch, int)` | 0 = LIN, 1..3 = LOG 1..3, 4..5 = OFFSET 1..2 |
 | `setChromatic(ch, bool)`, `setChromaticChannel(ch, int)` | MIDI channel 1..16, default the channel number |
 
-Hit-shaping parameters (parameters.md, Read = hit) are latched at each trigger in normal mode, so a change acts on the next hit.
+Hit-shaping parameters (parameters.md, Read = hit) are latched at each trigger in normal mode, so a change acts on the next hit. Wave is the exception in one respect: a new value gives the sounding note a fast release at once, and the new wave is selected 1016 frames later or at the next hit, whichever comes first (tone-common.md 2.1). Re-sending the same Wave value does nothing.
 
 ## Additions beyond the agreed contract
 
@@ -49,3 +49,5 @@ Added, nothing renamed or removed:
 - Reference mode and test access (not for the plugin): `setReferenceClocks`, `setNoiseState`, `noiseState`, counters, `voiceStarts()`, and const access to the noise, click and echo state.
 - Tone models (`Tone.h`): `tone(ch)` gives const access to a channel's `ToneChannel` (increments, block exponent, model state), for tests and the comparison tools. `setToneRandom(ToneRandom*)` replaces the per-hit random values of the tone models (tone-common.md 11) with another source, for tests and the bit-exact comparison; `nullptr` restores the engine's own generator. Called from the audio thread like everything else; the plugin never needs it.
 - `FrameTaps::input`: the tail input (tone + noise) of each channel before the division by 4.
+- `finishWaveSwitches()`: completes every pending wave switch now (tone-common.md 2.1). The reference renderer's program load switches at once, before the other parameters; `setProgram` does the same in reference mode, and tests and tools that set parameters one by one set Wave, call this, then set the rest. The plugin does not need it (a hit completes the switch anyway).
+- `RefClocks::waveDue`: phase of the wave clock in reference mode.

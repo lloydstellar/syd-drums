@@ -65,6 +65,7 @@ Decision 8 fixes some timing quirks of the original. The fixes change the output
 4. Echo repeats run on the original's 749.9423 Hz and 400 Hz ticks with a single first-in first-out queue (`echo.md`). The phases of these two ticks relative to the frame counter are set by the test.
 5. Edits of hit-shaping parameters act on a sounding note the way the original does (`envelopes.md`, "Live edits"), instead of being latched at the next note start.
 6. Noise uses the two shared streams (the default anyway).
+7. A Wave change switches the model on the original's wave clock, 21 to 27 ms after the write, and every write counts, also of the same value; a hit in between plays the old wave (`tone-common.md` 2.1). Normal mode switches after a fixed 26.7 ms or at the next hit.
 
 Everything else is the same in both modes.
 

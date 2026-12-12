@@ -25,6 +25,7 @@ Engine& toneOnly(Engine& e, int code)
         e.setParam(ch, Param::Mix, 40);
         e.setParam(ch, Param::ToneWave, wave(code));
     }
+    e.finishWaveSwitches();
     return e;
 }
 
@@ -334,4 +335,143 @@ TEST(tone_choke)
         e.setParam(0, Param::MuteGroup, 0);
         e.setParam(1, Param::MuteGroup, 0);
     }
+}
+
+namespace
+{
+int64_t peakOf(Engine& e, int ch, long frames)
+{
+    int64_t peak = 0;
+    FrameOutput o {};
+    for (long f = 0; f < frames; ++f)
+    {
+        e.renderFrame(o);
+        const int64_t v = e.tone(ch).lastOutput();
+        peak = std::max(peak, v < 0 ? -v : v);
+    }
+    return peak;
+}
+} // namespace
+
+// Reference mode: a Wave write gives the old model the choke release at once and switches after
+// 5 ticks of the wave clock (every fourth tick of the 749.94 Hz time base), so 4 to 5 clock
+// periods later (tone-common.md 2.1). A hit in between still plays the old model.
+TEST(tone_wave_switch_reference)
+{
+    for (const bool hitDuring : { false, true })
+    {
+        Engine e(true);
+        RefClocks c;
+        c.serialiseEvents = false;
+        e.setReferenceClocks(c);
+        toneOnly(e, 23);
+        e.setParam(0, Param::ToneDecay, 50);
+        e.noteOn(0, 120);
+        run(e, 3000);
+        const int64_t before = peakOf(e, 0, 200);
+        e.setParam(0, Param::ToneWave, wave(7));
+        CHECK(e.tone(0).switchPending() && e.tone(0).model() == ToneModel::A1 && e.tone(0).settings().code == 23,
+              "the old wave stays selected while the switch is pending");
+        CHECK(e.tone(0).an.Ddec == 0x00800000u && e.tone(0).an.Ecoef == 1024, "old model gets the choke release at once");
+        FrameOutput o {};
+        long switchedAt = -1;
+        int64_t late = 0;
+        for (long f = 0; f < 1100 && switchedAt < 0; ++f)
+        {
+            if (hitDuring && f == 300)
+                e.noteOn(0, 100);
+            e.renderFrame(o);
+            if (hitDuring && f == 340)
+                CHECK(e.tone(0).model() == ToneModel::A1 && e.tone(0).an.Ddec != 0x00800000u, "a hit during the switch strikes the old model");
+            if (e.tone(0).model() != ToneModel::A1)
+                switchedAt = f;
+            else if (f > 700)
+            {
+                const int64_t v = e.tone(0).lastOutput();
+                late = std::max(late, v < 0 ? -v : v);
+            }
+        }
+        const double period = 4 * 13001 / 256.0;
+        CHECK(switchedAt >= long(4 * period) - 2 && switchedAt <= long(5 * period) + 2, "switch after %ld frames", switchedAt);
+        CHECK(e.tone(0).model() == ToneModel::Bank && e.tone(0).settings().code == 7 && !e.tone(0).switchPending(), "new wave selected");
+        if (!hitDuring)
+            CHECK(late * 100 < before, "old sound at least 40 dB down before the switch (%lld of %lld)", (long long)late, (long long)before);
+    }
+
+    // finishWaveSwitches completes a pending switch at once (program load)
+    Engine e(true);
+    e.setParam(0, Param::ToneWave, wave(21));
+    CHECK(e.tone(0).model() == ToneModel::Bank, "pending");
+    e.finishWaveSwitches();
+    CHECK(e.tone(0).model() == ToneModel::Cymbal, "finished");
+}
+
+// Normal mode: a new wave fades the ringing note out the same way and switches after a fixed
+// 1016 frames, or at the next hit, which always plays the wave that is set. Rewriting the same
+// value does nothing, and edits during the fade keep the release.
+TEST(tone_wave_switch_normal)
+{
+    Engine e(false);
+    toneOnly(e, 23);
+    e.setParam(0, Param::ToneDecay, 50);
+    e.noteOn(0, 120);
+    run(e, 3000);
+    const uint32_t ringing = e.tone(0).an.Ddec;
+    e.setParam(0, Param::ToneWave, wave(23));
+    CHECK(!e.tone(0).switchPending() && e.tone(0).an.Ddec == ringing, "same value: no switch, no release");
+    e.setParam(0, Param::ToneWave, wave(26));
+    CHECK(e.tone(0).switchPending() && e.tone(0).an.Ddec == 0x00800000u, "new wave: release at once");
+    run(e, 100);
+    e.setParam(0, Param::ToneTimbre, 30);
+    CHECK(e.tone(0).an.Ddec == 0x00800000u && e.tone(0).an.Ecoef == 1024, "an edit during the fade keeps the release");
+    run(e, ToneChannel::kNormalSwitchFrames - 101);
+    CHECK(e.tone(0).model() == ToneModel::A1, "still the old model one frame before the switch");
+    run(e, 1);
+    CHECK(e.tone(0).model() == ToneModel::A2 && !e.tone(0).switchPending(), "switched after %d frames", ToneChannel::kNormalSwitchFrames);
+
+    // a hit during the fade switches at once
+    e.setParam(0, Param::ToneWave, wave(7));
+    run(e, 200);
+    e.noteOn(0, 100);
+    run(e, 1);
+    CHECK(e.tone(0).model() == ToneModel::Bank && !e.tone(0).switchPending(), "hit: new wave at once");
+}
+
+// Every model keeps its own state while another one is selected; entry clears only the
+// amplitudes and the timbre envelope (tone-common.md 2.1). A2 and A4 share no state.
+TEST(tone_wave_entry_keeps_model_memory)
+{
+    ToneChannel t;
+    ToneSettings s;
+    s.code = 26; // A2
+    s.timbre = 25;
+    s.timbEnv = 40;
+    s.decay = 40;
+    t.set(s);
+    t.finishWaveSwitch();
+    XorShiftRandom rnd;
+    t.trigger(30000, rnd, 0);
+    for (int i = 0; i < 3000; ++i)
+    {
+        t.process();
+        if (i % 2)
+            t.tickF2();
+        if (i % 16 == 8)
+            t.tickF16();
+        if (i % 32 == 16)
+            t.tickF32();
+    }
+    s.code = 25; // A4
+    t.set(s);
+    const ToneChannel::Analog a2 = t.an;
+    t.finishWaveSwitch();
+    CHECK(t.model() == ToneModel::A4 && t.an.lp[0] == 0 && t.an.ph0 == 0, "A4 starts from its own (power-on) state");
+    s.code = 26;
+    t.set(s);
+    t.finishWaveSwitch();
+    bool kept = a2.ph0 == t.an.ph0 && a2.ph1 == t.an.ph1 && a2.peak == t.an.peak && a2.n == t.an.n;
+    for (int i = 0; i < 4; ++i)
+        kept = kept && a2.lp[i] == t.an.lp[i];
+    CHECK(kept && a2.lp[0] != 0, "A2 comes back with its phases, filter states and block exponent");
+    CHECK(t.an.P.v == 0 && t.an.D.v == 0 && t.an.e.v == 0, "A2 amplitudes and timbre envelope cleared");
 }

@@ -111,7 +111,39 @@ The stored code is what a program file holds. The interface shows the waves in t
 
 The naming of the extra waves is discussed in tone-partials.md section 8.
 
-**Wave change.** A new wave takes effect after a short deferral (5 Fs/16 ticks in the original). Before the switch the old model gets the same fast release as a mute-group choke (section 10), so it dies within a few milliseconds. The new model starts from cleared amplitudes, phases and timbre envelope, except: FM chain waves keep their DC-blocker state and block exponent, and C1/C2 keep their filter states and square phases. After power-on the six C1/C2 square phases start at 7, 1229, 2351, 3433, 4567, 5669.
+### 2.1 Wave change
+
+The original does not switch the model the moment Wave changes. A Wave write does two things at once: the model that is playing gets the same fast release as a mute-group choke (its kill routine, section 10), and a countdown of 5 starts for the channel. The new wave is stored as pending; until the switch the old wave stays selected for everything else, so the old model keeps running and every other parameter edit acts on it as usual.
+
+**Wave clock.** The countdown is stepped by a timer of the original's main loop that runs on the 749.94 Hz time base of the echo (echo.md 7): it fires on every fourth tick of that clock (period 4 x 13001/256 = 203.14 frames, 5.33 ms). Each firing steps the countdown of every channel that has one; at 0 the switch happens. Because the write can come anywhere in a period, the switch follows it after 4 to 5 periods: 813 to 1016 frames, 21 to 27 ms. On the hardware the main loop adds a few frames of jitter. In reference mode the clock fires on the first time-base tick whose count c satisfies c - due > 0 (16-bit), with due starting at 3, and then every fourth tick (due = c + 3 each time), so the test fixes its phase together with the echo clocks.
+
+**What the fade does.** The kill only sets the old model's decrements to the choke values (section 10), so the old sound falls by 1/64 per envelope tick (E) or 128 per tick (L). At the switch it is gone from the output at once, without a further ramp. How far it has faded by then depends on the family: an exponential body on an Fs/2 model is 55 to 70 dB down, on an Fs/4 model (partial bank, r1/r2, C1/C2) only 28 to 35 dB. Things that rebuild the decrements during the countdown undo the fade, exactly as they undo a choke: a hit (it strikes the old model at full level, and that sound is then cut at the switch) and the handlers of Decay, Dec Lo, Timbre and Timb Dec (section 10). A second Wave write during the countdown replaces the pending wave and starts the countdown at 5 again. Writing the wave that is already selected goes through the same steps, so it cuts the sound too.
+
+**The switch.** The pending wave becomes the selected one, the new model is entered (below), and then its words are built as for a program load: the wave's chain words and bend words (section 3), and the model's recompute of all decrements and coefficients (section 10) from the stored peak values and Dec Lo weights.
+
+**Model memory and entry.** Each tone model has its own state per channel, and it keeps that state while another model is selected. The models are: A1, A2, A3, A4, A5, A6 (one each), t1, r1/r2 (shared), F1/F5/F6 (shared), F2/F3/F4/C3 (shared), C1/C2 (shared), H1, and the 16-partial bank (H2 to H7, P1 to P4, d1 to d11). Entering a model clears only:
+
+| Model | Cleared on entry |
+|---|---|
+| A1 | punch and body amplitudes |
+| A2 to A6 | punch and body amplitudes, timbre envelope |
+| t1 | punch amplitude and the two body amplitudes |
+| r1, r2 | punch amplitude, the ten partial amplitudes, timbre envelope |
+| F1, F5, F6 | both amplitudes, timbre envelope, the three oscillator phases |
+| F2, F3, F4, C3 | the six amplitudes, timbre envelope, the six oscillator phases |
+| C1, C2 | amplitude, timbre envelope |
+| H1 | punch amplitude and the two partial amplitudes |
+| partial bank | punch amplitude, the body and the 15 partial amplitudes |
+
+Each cleared amplitude or envelope is cleared as a whole 32-bit value (hi and lo). Everything else comes back as the model left it the last time it was selected on this channel: phases, filter and DC-blocker states, block exponent, the timbre envelope's peak and attack state, the strike levels and peaks of the last hit, t1's hold counters. So A2 to A4 and back to A2 returns A2's own filter states, not A4's. Before a model was ever selected on a channel it holds its power-on state, which is the state a program load starts from (the C1/C2 square phases, for example, start at 7, 1229, 2351, 3433, 4567, 5669). Much of this is inaudible because the amplitudes are cleared and a hit into silence restarts the sine phases (section 8.1), but not all of it: with one shared state for A1 to A6, or for H1 and the bank, the output after a switch differs from the original's.
+
+**Program load.** In the original a program load writes Wave through the same path, so the switch comes 21 to 27 ms after the load. The reference renderer and the comparison tools load a program with the switch completed at once, before the other parameters are applied, so those act on the new model; Syd Drums' engine does the same in reference mode (src/core/API.md). The order matters: entries a wave leaves unwritten, such as the time words of partials 14 and 15 on P4, keep what the previous model computed, and they would differ if the old model saw the new program's Decay or Timbre first.
+
+**Normal mode.** Wave is a hit-shaping parameter (latched at note start, README reference mode item 5), but the fade is part of the sound of a wave change, so normal mode keeps it, with three changes for automation:
+
+- A change only counts when the value differs from the wave that is set or pending. Re-sending the same value does nothing (in the original it cuts the sound).
+- The switch comes a fixed 1016 frames (26.7 ms, the original's longest delay) after the change, independent of any clock phase, so the same automation always gives the same transition.
+- A hit before that time completes the switch at once and plays the new wave. Edits of Decay, Dec Lo, Timbre or Timb Dec during the countdown keep the fade going instead of rebuilding the old note's decrements.
 
 ## 3. Pitch
 
@@ -365,7 +397,7 @@ Mix 20 therefore gives 32766 and Mix 21..40 give 32767. G is written when the pa
 
 The Decay type flag is not changed, so the body keeps its type: E fades by 1/64 per tick (time constant 3.4 ms at Fs/2, 6.7 ms at Fs/4; -60 dB after 23 ms or 46 ms), L falls by 128 per tick (at most 13.4 ms from full scale at Fs/2, 26.9 ms at Fs/4). The punch part always falls linearly. Unlike the noise envelope there is no combined exponential plus linear term. The timbre envelope, the filters, the phases, the block exponent and t1's hold counters are untouched; the block-exponent step keeps running and doubles these decrements as usual. The next hit recomputes all decrements from the program values.
 
-**Live edits.** In the original the parameter handlers write the model's fields at once, so these act on a sounding note: Spectra, Pitch, Bend, Bend Time (next 32-sample update), Timbre, Timb Env and Timb Dec through the filter and index terms, and Decay type (read at the next tick). The handlers of Decay, Dec Lo (any value except OFF), Timbre and Timb Dec also call the model's recompute: all decrements and exponential coefficients are rebuilt from the peak values and Dec Lo weights of the last hit, together with the partial bank's per-partial decay table. This happens on every write, also when the value does not change. Decay type, Dec Lo OFF, Timb Env, Punch, Pitch, Spectra, Bend and Bend Time do not rebuild anything (checked against the reference). A rebuild after the block exponent has doubled the decrements (section 5.7) replaces them by their undoubled values, so the rest of that note decays more slowly; this is the original's behaviour and only happens in reference mode, where edits act on a sounding note. A Wave write re-enters the model even with the same wave. Fixed at the hit: strike amplitudes, the partial bank's strike levels and random weights, the t1 crossfade weights, the Dec Lo weights, the punch share and the merged phases. In normal mode Syd Drums latches hit-shaping parameters at note start (README, reference mode item 5).
+**Live edits.** In the original the parameter handlers write the model's fields at once, so these act on a sounding note: Spectra, Pitch, Bend, Bend Time (next 32-sample update), Timbre, Timb Env and Timb Dec through the filter and index terms, and Decay type (read at the next tick). The handlers of Decay, Dec Lo (any value except OFF), Timbre and Timb Dec also call the model's recompute: all decrements and exponential coefficients are rebuilt from the peak values and Dec Lo weights of the last hit, together with the partial bank's per-partial decay table. This happens on every write, also when the value does not change. Decay type, Dec Lo OFF, Timb Env, Punch, Pitch, Spectra, Bend and Bend Time do not rebuild anything (checked against the reference). A rebuild after the block exponent has doubled the decrements (section 5.7) replaces them by their undoubled values, so the rest of that note decays more slowly; this is the original's behaviour and only happens in reference mode, where edits act on a sounding note. A Wave write goes through the deferred switch of section 2.1 even with the same wave, so the model is re-entered (amplitudes cleared) 21 to 27 ms later. Fixed at the hit: strike amplitudes, the partial bank's strike levels and random weights, the t1 crossfade weights, the Dec Lo weights, the punch share and the merged phases. In normal mode Syd Drums latches hit-shaping parameters at note start (README, reference mode item 5).
 
 ## 11. Per-hit random variation
 

@@ -49,6 +49,7 @@ void quietKit(Engine& e)
         e.setParam(ch, Param::Mix, 0);
         e.setParam(ch, Param::NoiseDecay, 20);
     }
+    e.finishWaveSwitches();
 }
 } // namespace
 

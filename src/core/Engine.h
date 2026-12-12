@@ -62,6 +62,9 @@ struct RefClocks
     int64_t eventPhase = 0;      // first 1250 Hz tick
     int64_t echoTickPhase = 0;   // first 749.9423 Hz tick (echo time base)
     int64_t echoPopPhase = 0;    // first 400 Hz tick (echo processing)
+    // Wave clock (tone-common.md 2.1): it ticks on the first echo time-base tick whose count c
+    // has c - waveDue > 0 (16-bit), then on every fourth one (waveDue = c + 3 each time).
+    uint16_t waveDue = 3;
 
     static constexpr int64_t kEventPeriod = 7800;    // 30.46875 frames
     static constexpr int64_t kEchoTickPeriod = 13001; // 50.78515625 frames
@@ -78,7 +81,13 @@ public:
     // ---- kit parameters
     void setParam(int ch, Param p, int value);
     int param(int ch, Param p) const { return params_[size_t(ch)][p]; }
-    void setProgram(const Program& program); // all six channels; the echo tempo is not touched
+    // All six channels; the echo tempo is not touched. In reference mode the waves are switched
+    // at once, before the other parameters (as the reference renderer loads a program).
+    void setProgram(const Program& program);
+    // A new wave takes effect after the deferred switch of tone-common.md 2.1 (the old sound
+    // gets a fast release first). This completes every pending switch now, as a program load
+    // in the reference renderer does; tests and tools call it after setting up a kit.
+    void finishWaveSwitches();
     void setMasterLevel(int value);
     int masterLevel() const { return global_.masterLevel; }
 
@@ -230,6 +239,7 @@ private:
     std::array<int, kNumChannels> midiSlot_ {};    // MIDI velocity, 0 = empty
     std::array<int32_t, kNumChannels> echoSlot_ {}; // Q15 velocity, 0 = empty
     uint16_t echoTicks_ = 0;
+    uint16_t waveDue_ = 3;
     EchoRing echoRing_;
 };
 } // namespace syd

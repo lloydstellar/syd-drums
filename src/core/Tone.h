@@ -1,7 +1,9 @@
 // The tone section of one channel (docs/spec/tone-common.md and the family files tone-*.md).
 //
 // One ToneChannel holds the shared pitch block (base increment, bend envelope, pitch punch, the
-// increment chain) and the state of every model family; only the model of the selected wave runs.
+// increment chain) and the state of every model; only the model of the selected wave runs. Each
+// model keeps its own state while another one is selected (tone-common.md 2.1): A1 to A6 and H1
+// have their own copy of the analog and partial-bank state.
 // Per sample the engine calls process(); the task groups of the frame grid call the tick
 // functions; a note start calls trigger(). Model dispatch is a switch, no virtual calls.
 #pragma once
@@ -57,8 +59,22 @@ public:
     ToneChannel();
 
     // New settings. Recomputes the derived words that depend on what changed; a sounding note
-    // follows at once (live edit, tone-common.md 10). A wave change switches the model.
+    // follows at once (live edit, tone-common.md 10). A new wave (or a Wave write, kTouchWave)
+    // starts the deferred switch of tone-common.md 2.1: the current model gets its fast release
+    // now and the new model is selected after kRefSwitchTicks calls of waveTick(). Until then
+    // settings().code stays the current wave.
     void set(const ToneSettings& s, int touched = 0);
+
+    // ---- deferred wave switch (tone-common.md 2.1)
+    static constexpr int kRefSwitchTicks = 5;        // wave clock ticks in reference mode
+    static constexpr int kNormalSwitchFrames = 1016; // frames in normal mode (26.7 ms)
+    // Normal mode: start a switch to wave `code` that completes after `count` waveTick() calls.
+    // With holdRelease, a recompute while the switch is pending keeps the old model's release.
+    void changeWave(int code, int count, bool holdRelease);
+    void waveTick();                      // one step of the countdown; the switch at 0
+    void finishWaveSwitch();              // complete a pending switch now
+    bool switchPending() const { return pendingCode_ >= 0; }
+    int targetCode() const { return pendingCode_ >= 0 ? pendingCode_ : s_.code; }
     // In reference mode a parameter handler acts even when the value does not change: the
     // engine passes touchedBy(p, value) as `touched` for the parameter it wrote.
     static int touchedBy(Param p, int value);
@@ -203,6 +219,10 @@ private:
     void hitPitch(int32_t v);
 
     // per model
+    void beginSwitch(int code, int count, bool holdRelease);
+    void switchNow();
+    void selectModel(ToneModel m); // park the old model's state, bring in the new one's
+    void kill(ToneModel m);        // fast release of one model (tone-common.md 10)
     void enterModel();
     void recompute(int what); // control words and decrements of the current model
     void decLoWeights(int32_t v);
@@ -265,5 +285,13 @@ private:
     int32_t wHi_ = 0, wLo_ = 0; // Dec Lo weights of the last hit (power-on: both 0)
     int decLoIndex_ = -1;           // last non-OFF Dec Lo table index, -1 = never set
     int32_t lastV_ = 0;
+
+    // deferred wave switch and the parked model states
+    int pendingCode_ = -1, countdown_ = 0;
+    bool holdRelease_ = false;
+    ToneModel anOwner_ = ToneModel::A1;  // the analog model whose state is in `an`
+    ToneModel bkOwner_ = ToneModel::Bank; // H1 or Bank, whose state is in `bk`
+    std::array<Analog, 6> anPark_ {};    // A1..A6, used while another model owns `an`
+    Bank bkPark_ {};                     // the partial-bank model that does not own `bk`
 };
 } // namespace syd

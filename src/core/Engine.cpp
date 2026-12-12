@@ -51,8 +51,26 @@ void Engine::setParam(int ch, Param p, int value)
 void Engine::setProgram(const Program& program)
 {
     for (int ch = 0; ch < kNumChannels; ++ch)
+    {
+        // Reference mode loads like the reference renderer: Wave first and switched at once,
+        // then the other parameters act on the new model (tone-common.md 2.1). Normal mode
+        // takes Wave through the fade like any other change.
+        const auto& cp = program.channels[size_t(ch)];
+        if (reference_)
+        {
+            setParam(ch, Param::ToneWave, cp[Param::ToneWave]);
+            tone_[size_t(ch)].finishWaveSwitch();
+        }
         for (const auto& info : paramTable())
-            setParam(ch, info.id, program.channels[size_t(ch)][info.id]);
+            if (!(reference_ && info.id == Param::ToneWave))
+                setParam(ch, info.id, cp[info.id]);
+    }
+}
+
+void Engine::finishWaveSwitches()
+{
+    for (auto& t : tone_)
+        t.finishWaveSwitch();
 }
 
 void Engine::setMasterLevel(int value)
@@ -96,6 +114,7 @@ ToneSettings Engine::toneSettings(int ch) const
 void Engine::latch(int ch)
 {
     const ChannelParams& cp = params_[size_t(ch)];
+    tone_[size_t(ch)].finishWaveSwitch(); // a hit always plays the wave that is set
     tone_[size_t(ch)].set(toneSettings(ch));
     noiseCh_[size_t(ch)].setEnvSettings(envSettings(ch), false);
     noiseCh_[size_t(ch)].setFilterEnv(cp[Param::NoiseFilterEnv]);
@@ -120,6 +139,16 @@ void Engine::applyParam(int ch, Param p, int old)
     switch (p)
     {
     case Param::ToneWave:
+        // Reference mode: every Wave write starts the original's deferred switch. Normal mode:
+        // a new wave fades the sounding note out and switches after a fixed time, or at the
+        // next hit if that comes first (tone-common.md 2.1).
+        if (old < 0)
+            break;
+        if (reference_)
+            tone_[size_t(ch)].set(toneSettings(ch), ToneChannel::touchedBy(p, cp[p]));
+        else if (waveCodeFromIndex(cp[p]) != tone_[size_t(ch)].targetCode())
+            tone_[size_t(ch)].changeWave(waveCodeFromIndex(cp[p]), ToneChannel::kNormalSwitchFrames, true);
+        break;
     case Param::ToneTimbEnv:
     case Param::ToneTimbDec:
     case Param::TonePunch:
@@ -143,6 +172,7 @@ void Engine::applyParam(int ch, Param p, int old)
             else
             {
                 ToneSettings s = tone_[size_t(ch)].settings();
+                s.code = tone_[size_t(ch)].targetCode(); // not a Wave write
                 s.spectra = cp[Param::ToneSpectra];
                 s.timbre = cp[Param::ToneTimbre];
                 tone_[size_t(ch)].set(s);
@@ -477,6 +507,7 @@ void Engine::boundaryNormal()
 
     for (int ch = 0; ch < kNumChannels; ++ch)
     {
+        tone_[size_t(ch)].waveTick(); // deferred wave switch, counted in frames
         uint16_t& n = chCounter_[size_t(ch)];
         if (starting[size_t(ch)])
             n = uint16_t(n + 8 - (n & 15));
@@ -555,6 +586,13 @@ void Engine::boundaryReference()
         {
             nextEchoTick_ += RefClocks::kEchoTickPeriod;
             ++echoTicks_;
+            // the wave clock: a soft timer of the original's main loop on this time base
+            if (int16_t(uint16_t(waveDue_ - echoTicks_)) < 0)
+            {
+                waveDue_ = uint16_t(echoTicks_ + 3);
+                for (auto& t : tone_)
+                    t.waveTick();
+            }
         }
         else
         {
@@ -576,6 +614,7 @@ void Engine::setReferenceClocks(const RefClocks& c)
     nextEvent_ = c.eventPhase;
     nextEchoTick_ = c.echoTickPhase;
     nextEchoPop_ = c.echoPopPhase;
+    waveDue_ = c.waveDue;
 }
 
 // ---------------------------------------------------------------------------------- one frame

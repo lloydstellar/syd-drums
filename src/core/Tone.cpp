@@ -4,6 +4,8 @@
 #include "Tables.h"
 #include "ToneMath.h"
 
+#include <utility>
+
 namespace syd
 {
 using namespace fx;
@@ -84,12 +86,15 @@ void tm::strike(int32_t v, int32_t p, Acc wt, Env32& Pe, Env32& De, int32_t& n, 
 ToneChannel::ToneChannel()
 {
     model_ = toneModelOfCode(s_.code);
-    // power-on words of the partial bank's unwritten entries (tone-partials.md 5)
+    // power-on words of the partial bank's unwritten entries (tone-partials.md 5), for H1 and
+    // the 16-partial bank alike
     for (int j = 0; j < 16; ++j)
     {
         bk.tidx[j] = bk.tlo[j] = 50;
         bk.rdec[j] = bk.rlo[j] = 0x7FFFFFFFu;
     }
+    bkPark_ = bk;
+    selectModel(model_);
     enterModel();
     setChainWords();
     setBendWords();
@@ -100,33 +105,26 @@ ToneChannel::ToneChannel()
 void ToneChannel::set(const ToneSettings& n, int touched)
 {
     const ToneSettings old = s_;
+    // A Wave write only starts the deferred switch; the model and its words change at the switch
+    // (tone-common.md 2.1). Everything else acts at once.
+    const bool waveWrite = n.code != targetCode() || (touched & kTouchWave);
     s_ = n;
+    s_.code = old.code;
     if (n.decLo != 0)
         decLoIndex_ = n.decLo - 1;
-    const bool wave = n.code != old.code || (touched & kTouchWave);
-    if (wave)
-    {
-        model_ = toneModelOfCode(n.code);
-        enterModel();
+    if (waveWrite)
+        beginSwitch(n.code, kRefSwitchTicks, false);
+    if (n.spectra != old.spectra || (touched & kSpectra))
         setChainWords();
+    // C3's bend limit depends on the pitch: the Pitch handler re-applies it too
+    if (n.bend != old.bend || (touched & kTouchBend) || (s_.code == 34 && (n.pitch != old.pitch || (touched & kPitch))))
         setBendWords();
-    }
-    else
-    {
-        if (n.spectra != old.spectra || (touched & kSpectra))
-            setChainWords();
-        // C3's bend limit depends on the pitch: the Pitch handler re-applies it too
-        if (n.bend != old.bend || (touched & kTouchBend) || (n.code == 34 && (n.pitch != old.pitch || (touched & kPitch))))
-            setBendWords();
-    }
     kTime_ = ToneTables::get().bendCoef[size_t(n.bendTime)];
     punchD_ = n.punch == 4 ? 32767 : (n.punch == 5 ? -16384 : 0);
     // The parameter handlers call the model's recompute only for these (tone-common.md 10):
     // Decay, Dec Lo (not OFF), Timbre and Timb Dec rebuild the decrements; Decay type, Dec Lo
     // OFF, Timb Env and Punch only write their words (checked on the reference).
     int what = touched & (kDecay | kTimbre | kSpectra | kPitch);
-    if (wave)
-        what = kAll;
     if (n.decay != old.decay || (n.decLo != old.decLo && n.decLo != 0) || n.timbre != old.timbre || n.timbDec != old.timbDec)
         what |= kDecay;
     if (n.timbre != old.timbre || n.timbEnv != old.timbEnv || n.timbDec != old.timbDec)
@@ -137,6 +135,60 @@ void ToneChannel::set(const ToneSettings& n, int touched)
         what |= kPitch;
     if (what)
         recompute(what);
+}
+
+// ------------------------------------------------------------------------ wave switch (2.1)
+
+void ToneChannel::beginSwitch(int code, int count, bool holdRelease)
+{
+    kill(model_); // the old model's exit: the fast release of a choke
+    pendingCode_ = code;
+    countdown_ = count;
+    holdRelease_ = holdRelease;
+}
+
+void ToneChannel::changeWave(int code, int count, bool holdRelease) { beginSwitch(code, count, holdRelease); }
+
+void ToneChannel::waveTick()
+{
+    if (countdown_ > 0 && --countdown_ == 0 && pendingCode_ >= 0)
+        switchNow();
+}
+
+void ToneChannel::finishWaveSwitch()
+{
+    if (pendingCode_ >= 0)
+        switchNow();
+}
+
+void ToneChannel::switchNow()
+{
+    s_.code = pendingCode_;
+    pendingCode_ = -1;
+    countdown_ = 0;
+    holdRelease_ = false;
+    selectModel(toneModelOfCode(s_.code));
+    enterModel();
+    setChainWords();
+    setBendWords();
+    recompute(kAll);
+}
+
+void ToneChannel::selectModel(ToneModel m)
+{
+    model_ = m;
+    const auto ai = [](ToneModel x) { return size_t(x) - size_t(ToneModel::A1); };
+    if (m <= ToneModel::A6 && m != anOwner_)
+    {
+        anPark_[ai(anOwner_)] = an;
+        an = anPark_[ai(m)];
+        anOwner_ = m;
+    }
+    if ((m == ToneModel::H1 || m == ToneModel::Bank) && m != bkOwner_)
+    {
+        std::swap(bk, bkPark_);
+        bkOwner_ = m;
+    }
 }
 
 int ToneChannel::touchedBy(Param p, int value)
@@ -522,77 +574,102 @@ void ToneChannel::tickF256()
     }
 }
 
-void ToneChannel::choke()
+void ToneChannel::kill(ToneModel m)
 {
     constexpr uint32_t kLin = 0x00800000u;
     constexpr int32_t kExp = 1024;
-    // Every family on the channel gets its kill routine (tone-common.md 10); only the active
-    // one is sounding, and the others start from cleared amplitudes when selected.
-    an.Pdec = an.Ddec = kLin;
-    an.Ecoef = kExp;
-    tb.Pdec = tb.D0dec = tb.D1dec = kLin;
-    tb.E0 = tb.E1 = kExp;
-    rg.Pdec = kLin;
-    for (auto& d : rg.dec)
-        d = kLin;
-    rg.Ecoef = kExp;
-    fc.r1 = fc.r2 = kLin;
-    fc.kexp = kExp;
-    for (int k = 0; k < 3; ++k)
-        fs.r1[k] = fs.r2[k] = kLin;
-    fs.kexp = kExp;
-    cy.rate = kLin;
-    cy.kexp = kExp;
-    bk.Pdec = kLin;
-    for (int j = 0; j < 16; ++j)
+    switch (m)
     {
-        bk.lin[j] = kLin;
-        bk.expc[j] = kExp;
+    case ToneModel::T1:
+        tb.Pdec = tb.D0dec = tb.D1dec = kLin;
+        tb.E0 = tb.E1 = kExp;
+        break;
+    case ToneModel::Ring:
+        rg.Pdec = kLin;
+        for (auto& d : rg.dec)
+            d = kLin;
+        rg.Ecoef = kExp;
+        break;
+    case ToneModel::FmChain:
+        fc.r1 = fc.r2 = kLin;
+        fc.kexp = kExp;
+        break;
+    case ToneModel::FmStack:
+        for (int k = 0; k < 3; ++k)
+            fs.r1[k] = fs.r2[k] = kLin;
+        fs.kexp = kExp;
+        break;
+    case ToneModel::Cymbal:
+        cy.rate = kLin;
+        cy.kexp = kExp;
+        break;
+    case ToneModel::H1:
+    case ToneModel::Bank:
+        bk.Pdec = kLin;
+        for (int j = 0; j < 16; ++j)
+        {
+            bk.lin[j] = kLin;
+            bk.expc[j] = kExp;
+        }
+        break;
+    default:
+        an.Pdec = an.Ddec = kLin;
+        an.Ecoef = kExp;
+        break;
     }
 }
 
-// A new model starts from cleared amplitudes, phases and timbre envelope (tone-common.md 2).
+void ToneChannel::choke()
+{
+    // Every model on the channel gets its kill routine (tone-common.md 10). Only the selected
+    // one sounds; the parked states get new decrements when they are selected again.
+    for (ToneModel m : { ToneModel::A1, ToneModel::T1, ToneModel::Ring, ToneModel::FmChain, ToneModel::FmStack, ToneModel::Cymbal,
+                         ToneModel::Bank })
+        kill(m);
+}
+
+// Entry into a model at a wave switch (tone-common.md 2.1): it clears its amplitudes (and their
+// fraction words) and its timbre envelope; the FM models also reset their oscillator phases.
+// Everything else keeps the value the model had when it was last selected on this channel.
 void ToneChannel::enterModel()
 {
     switch (model_)
     {
-    case ToneModel::T1: tb = TBridge {}; break;
+    case ToneModel::A1:
+        an.P = an.D = Env32 {};
+        break;
+    case ToneModel::A2:
+    case ToneModel::A3:
+    case ToneModel::A4:
+    case ToneModel::A5:
+    case ToneModel::A6:
+        an.P = an.D = an.e = Env32 {};
+        break;
+    case ToneModel::T1: tb.P = tb.D0 = tb.D1 = Env32 {}; break;
     case ToneModel::Ring:
-    {
-        const auto lp = rg.lp;
-        rg = Ring {};
-        for (int i = 0; i < 4; ++i)
-            rg.lp[i] = lp[i];
+        rg.P = rg.e = Env32 {};
+        for (auto& a : rg.A)
+            a = Env32 {};
         break;
-    }
     case ToneModel::FmChain:
-    {
-        const int32_t z = fc.z, n = fc.n;
-        fc = FmChain {};
-        fc.z = z;
-        fc.n = n;
+        fc.A1 = fc.A2 = fc.e = Env32 {};
+        fc.ph1 = fc.ph2 = fc.ph3 = 0;
         break;
-    }
-    case ToneModel::FmStack: fs = FmStack {}; break;
-    case ToneModel::Cymbal:
-        cy.A = Env32 {};
-        cy.e = Env32 {};
+    case ToneModel::FmStack:
+        for (int k = 0; k < 3; ++k)
+        {
+            fs.A1[k] = fs.A2[k] = Env32 {};
+            fs.phm[k] = fs.phc[k] = 0;
+        }
+        fs.e = Env32 {};
         break;
-    case ToneModel::H1:
+    case ToneModel::Cymbal: cy.A = cy.e = Env32 {}; break;
+    case ToneModel::H1: bk.P = bk.A[0] = bk.A[1] = Env32 {}; break;
     case ToneModel::Bank:
         bk.P = Env32 {};
         for (auto& a : bk.A)
             a = Env32 {};
-        for (auto& p : bk.ph)
-            p = 0;
         break;
-    default:
-    {
-        Analog a {};
-        a.m = an.m;
-        an = a;
-        break;
-    }
     }
 }
 
@@ -609,5 +686,7 @@ void ToneChannel::recompute(int what)
     case ToneModel::Bank: recomputeBank(what); break;
     default: recomputeAnalog(what); break;
     }
+    if (holdRelease_)
+        kill(model_); // normal mode: an edit while the switch is pending keeps the fade going
 }
 } // namespace syd
