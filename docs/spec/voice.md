@@ -5,7 +5,7 @@ Each channel is one voice. This file covers how note events reach a channel, how
 ## 1. Modes
 
 - **Kit**: one instance plays all six channels.
-- **Single channel**: one instance plays one channel, for one instance per Drum Rack pad. How this mode is exposed to the host is an open question (`parameters.md`, "Open questions"). In Single channel mode the mute group has no members to choke; choke is left to the host (Live's choke groups).
+- **Single channel**: one instance plays one channel, for one instance per Drum Rack pad. This is a second plugin, "Syd Drums Single", built from the same code with one channel's parameters plus the echo settings and Master: 37 host parameters, under Live's limit of 64 (decision 17). It has no Independent Noise switch (one channel uses one noise stream), no Mute and Solo (the Live track has those) and no Output setting. In Single channel mode the mute group has no members to choke; choke is left to the host (Live's choke groups).
 
 ## 2. Note map
 

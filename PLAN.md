@@ -95,8 +95,9 @@ Behaviour that differs on purpose (decision 8): sample-accurate note starts, sim
 - **Hit-shaping parameters** (pitch, decays, envelope depths) are read at note start, the rest is smoothed. Stepped automation in Live then works as a per-hit change.
 - **Proper begin/end edit messages** on every control, so Live records automation on first touch. Presets load as one state change with a single host refresh, not 220 parameter changes.
 - **MIDI**: note map and learn per channel, velocity curves (the original's linear and five pad curves), chromatic mode per channel, optional poly aftertouch as a modulation source.
-- **Two modes**: Kit (six channels in one instance) and Single channel (one instance per Drum Rack pad, so Push, choke groups and per-pad tracks work the normal Live way).
-- **Outputs**: stereo main plus optional six stereo channel outputs.
+- **Two plugins from one code base**: Syd Drums (six channels in one instance) and Syd Drums Single (one channel, for one instance per Drum Rack pad, so Push, choke groups and per-pad tracks work the normal Live way; its 37 parameters all show in Live without configuring).
+- **Outputs**: stereo main plus six optional stereo outputs. An output selector per channel (MAIN, OUT 1..6, default MAIN); a channel sent to its own output leaves the main mix.
+- **Echo**: one global echo tempo with Sync to the host tempo (on by default) and a note division.
 - **Presets**: kit presets and channel presets, a USER bank as JSON in the user's data folder (as in Thrift Store FM), next/previous buttons, INIT.
 - **Randomizer** (decision 12): one button per channel and one for the whole kit, values drawn from real factory sounds, undo, store the result in the USER bank.
 - **Import**: `.nd2_bank` and `.nd2p` files and Nord Drum 2 SysEx dumps, so owners can load their own banks.
@@ -165,6 +166,8 @@ Starts only when everything works and the interface is final, so the screenshots
 Answered on 12 December 2026 (decisions 10 and 11): keep the bend behaviour, keep per-hit random variation with our own simple generator, offer the two hidden waves as extras, no old banks or recordings exist, and there will be a USER bank.
 
 Preset banks: settled in decision 13.
+
+Parameter inventory questions (Single plugin, echo tempo, CCs, Master default, outputs): settled in decision 17.
 
 ## Risks
 

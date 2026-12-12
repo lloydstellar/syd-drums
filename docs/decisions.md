@@ -184,3 +184,13 @@ What it gets wrong, and what Syd Drums does instead:
 - **Timing**: macOS and Windows builds start once the repository is public. GitHub-hosted runners (including macOS and Windows) are free for public repositories, while a private repository uses paid minutes, with macOS the most expensive. Until then development and testing happen on Linux.
 - **How**: both through GitHub workflows that only start by hand (`workflow_dispatch`), never on every push. Windows can also be built on Erik's own PC with `scripts/build-windows.ps1` (see `docs/BUILD_WINDOWS.md`).
 - **Consequence**: to test the macOS and Windows builds before version 1.0, the repository goes public at a beta (0.x) once the history audit is done, not only at the final release.
+
+## 17. Parameter inventory questions (2026-12-12)
+
+The five open questions of the parameter inventory (`docs/spec/parameters.md`), answered:
+
+- **Single channel mode is a second plugin**, "Syd Drums Single", built from the same code. A plugin can't change its parameter list while it runs, so a mode inside the main plugin would still show all 215 parameters. The Single plugin has one channel's parameters plus Master and the echo settings: 37 in total, under Live's limit of 64, so Live and Push show them all without configuring. It leaves out Independent Noise, Mute, Solo and the output selector.
+- **One global echo tempo with Sync to the host.** The original plays every echo at channel 1's tempo and ignores the tempo stored in channels 2 to 6. Syd Drums therefore drops the per-channel tempo and has three global parameters: Echo Sync (on by default), Echo Tempo (used when Sync is off or the host gives no tempo) and Echo Division (1/2 to 1/32 with dotted and triplet values, default 1/4, which is one beat as on the original). Importing a `.nd2p` program takes channel 1's tempo. Echo Tempo is part of a kit; Sync and Division are the user's setup. The division was added because repeats on quarter notes only would be too limited with Sync on.
+- **No reception of the original's MIDI CC messages** in version 1. Live's own mapping and automation cover it. The CC numbers stay in the spec for a possible later option.
+- **Master Level defaults to 127** (0 dB), the same as the original at full master, so factory kits keep their level.
+- **An output selector per channel**: MAIN or OUT 1 to 6, default MAIN. A channel sent to its own output leaves the main mix, the way most drum plugins work in Live. Several channels may share an output. The setting is saved with the plugin state, not in kit presets, and is not automatable. Master applies to every output, and each output clips on its own.

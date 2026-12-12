@@ -6,9 +6,10 @@ The complete list of parameters: per channel, global, and the state that is not 
 
 - **34 stored parameters per channel**, the same fields as one channel record of a `.nd2p` program (section 7). (Earlier notes say 35. The original's own parameter definition has 37 entries in record order, three of them unused gaps, so 34 is right.)
 - **2 more host parameters per channel** from the decisions: Mute and Solo (channel strip, decision 15).
-- **4 per-channel settings that are state, not host parameters**: MIDI Note, Velocity Curve, Chromatic, Chromatic MIDI Channel (decision 4).
-- **2 global host parameters**: Master Level, Independent Noise. Global state: MIDI Channel.
-- Host parameter count: 6 x 36 + 2 = **218**.
+- **1 stored field is not a channel host parameter**: Echo BPM. The original plays every echo at channel 1's tempo, so Syd Drums has one global echo tempo instead (decision 17).
+- **5 per-channel settings that are state, not host parameters**: MIDI Note, Velocity Curve, Chromatic, Chromatic MIDI Channel (decision 4) and Output (decision 17).
+- **5 global host parameters**: Master Level, Independent Noise, Echo Sync, Echo Tempo, Echo Division. Global state: MIDI Channel.
+- Host parameter count: 6 x 35 + 5 = **215**.
 
 ## 2. Column meanings
 
@@ -101,7 +102,8 @@ Slots 39..49 are spare.
 |---|---|---|---|---|---|---|---|---|---|
 | 80 | FEEDBACK | Echo Feedback | 0..29 | 0..20, then REP 1..REP 9 | 0 | 81 / 5 | 27 | event | yes |
 | 81 | AMOUNT | Echo Amount | 0..20 | number, 0 shown as OFF | 0 | 86 / 5 | 28 | event | yes |
-| 82 | TEMPO | Echo BPM | 0..570 | BPM 30..1000 (D10); only channel 1's value sets the tempo, for all channels (`echo.md` 2) | 90 (120 BPM) | 71 / 10 | 29 / 61 | event | yes |
+
+Slot 82 (`echo_bpm`) is retired and never reused. The record field still exists in `.nd2p` files; on import channel 1's value becomes the global Echo Tempo (section 5.1, `echo.md` 2).
 
 ### 3.8 OUTPUT
 
@@ -115,7 +117,11 @@ Slots 39..49 are spare.
 
 Mute and Solo belong to the channel strip (decision 15). They are saved with the plugin state, not in kit presets. When any channel is soloed, the channels without Solo are treated as muted. Mute fades the channel's output gains to 0 through the smoother (`effects-and-output.md`, section 7); the voice keeps running.
 
-Slots 95..99 are spare.
+| 95 | OUTPUT | Output | 0..6 (list) | MAIN, OUT 1..OUT 6 | MAIN | not stored | none | live | no |
+
+Output is state, not a host parameter: it is saved with the plugin state, not in kit presets, and is not automatable. A channel set to OUT n leaves the main mix and plays only on channel output n; several channels may share an output. If the host has that output bus disabled, the channel plays on MAIN (`effects-and-output.md` 8.1).
+
+Slots 96..99 are spare.
 
 ### 3.9 MIDI (state, not host parameters)
 
@@ -159,10 +165,15 @@ Full names for list values, for tooltips and the read-out: filter types "Low-pas
 |---|---|---|---|---|---|---|---|---|
 | 1 | `master_level` | Master Level | MASTER | 0..127 | number and dB, `40 * log10(M / 127)` | 127 (0 dB) | smooth | yes |
 | 2 | `noise_independent` | Independent Noise | INDEPENDENT NOISE | 0..1 | OFF, ON | OFF | live | yes |
+| 3 | `echo_sync` | Echo Sync | SYNC | 0..1 | OFF, ON | ON | event | yes |
+| 4 | `echo_tempo` | Echo Tempo | TEMPO | 0..570 | BPM 30..1000 (D10) | 90 (120 BPM) | event | yes |
+| 5 | `echo_division` | Echo Division | DIVISION | 0..10 (list) | 1/2, 1/4 D, 1/4, 1/4 T, 1/8 D, 1/8, 1/8 T, 1/16 D, 1/16, 1/16 T, 1/32 | 2 (1/4) | event | yes |
+
+Echo Tempo is used when Sync is off, and when Sync is on but the host gives no tempo (Standalone, or a host that is stopped without a tempo). Echo Division is used only when Sync is on; 1/4 is one beat, which is what the original's BPM means. Echo Tempo is part of a kit preset; Sync and Division belong to the user's setup, like Master Level, and are not changed by loading a kit. Behaviour: `echo.md` 2.
 
 Global state (not a host parameter): **MIDI Channel** for the note map, Omni or 1..16, default Omni (`voice.md` 2).
 
-Reserved global numbers: 3..99 for later global parameters; 100..115 for the eight internal macros and 120 for the A/B morph planned for 1.x (PLAN, "Later"). Not used in version 1.
+Reserved global numbers: 6..99 for later global parameters; 100..115 for the eight internal macros and 120 for the A/B morph planned for 1.x (PLAN, "Later"). Not used in version 1.
 
 ### 5.2 Channel parameters
 
@@ -179,33 +190,33 @@ Reserved global numbers: 3..99 for later global parameters; 100..115 for the eig
 | 3 | `tone_timb_env` | 32 | `noise_filter_res` | 71 | `eq_gain` |
 | 4 | `tone_timb_dec` | 33 | `noise_filter_env` | 80 | `echo_feedback` |
 | 5 | `tone_punch` | 34 | `noise_atk_mode` | 81 | `echo_amount` |
-| 6 | `tone_decay` | 35 | `noise_attack` | 82 | `echo_bpm` |
+| 6 | `tone_decay` | 35 | `noise_attack` | 82 | retired (`echo_bpm`) |
 | 7 | `tone_decay_type` | 36 | `noise_decay` | 90 | `level` |
 | 8 | `tone_dec_lo` | 37 | `noise_decay_type` | 91 | `pan` |
 | 9 | `tone_pitch` | 38 | `noise_dec_lo` | 92 | `mute_group` |
 | 10 | `tone_bend` | 50 | `click_level` | 93 | `mute` |
 | 11 | `tone_bend_time` | 51 | `click_type` | 94 | `solo` |
 
-The keys of the 34 stored parameters are the same names as the record fields in section 7.3, so import code and host parameters share one vocabulary.
+The keys of the stored parameters are the same names as the record fields in section 7.3, so import code and host parameters share one vocabulary.
 
 ### 5.3 Host list order
 
-Globals first, then channel 1 to 6. Within each channel the order is the same:
+Globals first (Master Level, Independent Noise, Echo Sync, Echo Tempo, Echo Division), then channel 1 to 6. Within each channel the order is the same:
 
 1. The eight quick-page parameters (section 6), in quick-page order.
 2. The rest of TONE: Wave, Spectra, Timbre, Timbre Env, Timbre Decay, Punch, Decay Type, Dec Lo, Bend Time.
 3. NOISE: Filter Type, Res, Filter Env, Mode, Attack, Decay Type, Dec Lo.
 4. CLICK Type, DIST Type, EQ Freq, EQ Gain.
-5. ECHO: Feedback, Amount, Tempo.
+5. ECHO: Feedback, Amount.
 6. OUTPUT: Level, Pan, Mute Group, Mute, Solo.
 
 The order is for the host's lists and for building the Live presets; identity comes from the IDs, never from the position.
 
 ### 5.4 Host behaviour
 
-- List parameters (Wave, Filter Type, Mode, Decay Types, Punch, Click Type, Dist Type, Mute Group, Mute, Solo, Independent Noise) are stepped, automatable and flagged as lists, so hosts show names and draw stepped lanes.
+- List parameters (Wave, Filter Type, Mode, Decay Types, Punch, Click Type, Dist Type, Mute Group, Mute, Solo, Independent Noise, Echo Sync, Echo Division) are stepped, automatable and flagged as lists, so hosts show names and draw stepped lanes.
 - Every control sends begin, change and end edit messages, so Live records automation on first touch.
-- A preset load is one state change with one host refresh, not 218 separate parameter changes.
+- A preset load is one state change with one host refresh, not 215 separate parameter changes.
 
 ## 6. KIT tab quick page
 
@@ -270,10 +281,11 @@ Field keys, in record order: `noise_filter_type` (2/3), `noise_filter_freq` (5/6
 
 Import rules:
 
-- Stored values map one to one onto the channel parameters of section 3, with one exception: `tone_wave` holds the wave code, which maps to the host list index through D1. Codes 19 and 20 are the two extra waves.
+- Stored values map one to one onto the channel parameters of section 3, with two exceptions: `tone_wave` holds the wave code, which maps to the host list index through D1 (codes 19 and 20 are the two extra waves), and `echo_bpm` of channel 1 becomes the global Echo Tempo; `echo_bpm` of channels 2..6 is ignored, as on the original.
+- Export to `.nd2p` writes the global Echo Tempo into `echo_bpm` of all six channels.
 - Values above a parameter's range are clamped and reported (none occur in the 200 factory programs).
 - Both CRCs are checked. A file with a wrong CRC is reported; the user can still choose to load it.
-- Things that are not in a program: Master Level, MIDI settings, velocity curves (set to LIN on import), mute and solo.
+- Things that are not in a program: Master Level, Echo Sync and Division, MIDI settings, outputs, velocity curves (set to LIN on import), mute and solo.
 
 ### 7.4 CRC
 
@@ -293,13 +305,8 @@ F0 33 7F 7F <protocol> <version> <message> <fields ...> <checksum> F7
 - Message 8, a stored program: fields `bank | 0x40`, `program`, `format` (3), then the 175-byte payload packed into 200 bytes. Message 6 carries the edit buffer with the same packed payload; its header fields follow the same pattern (to be confirmed with a real dump).
 - **7-bit packing**: the payload is read as one bit stream, most significant bit first, and cut into groups of 7 bits; group `i` becomes SysEx byte `i` (bit `j` of the stream lands in byte `j / 7` under mask `0x40 >> (j mod 7)`). 175 bytes = 1400 bits = 200 SysEx bytes.
 
-CC numbers (section 3) are listed for reference and for a possible later option to receive the original's CC messages. The original scales a CC value to a stored value as `stored = (cc * (max + 1)) >> 7`, with `max` the parameter's top stored value; Pitch and Echo BPM use MSB/LSB pairs, sent LSB first, and CC 70 selects the channel that receives CCs on the global MIDI channel. Version 1 does not receive CCs (open question 3).
+CC numbers (section 3) are listed for reference and for a possible later option to receive the original's CC messages. The original scales a CC value to a stored value as `stored = (cc * (max + 1)) >> 7`, with `max` the parameter's top stored value; Pitch and Echo BPM use MSB/LSB pairs, sent LSB first, and CC 70 selects the channel that receives CCs on the global MIDI channel. Version 1 does not receive CCs (decision 17).
 
-## 8. Open questions
+## 8. Settled questions
 
-1. **Single channel mode.** A plugin cannot change its list of host parameters at runtime, so a Single channel mode inside the same plugin would still show all 218 parameters, five sixths of them unused. I would ship it as a second plugin, "Syd Drums Single", built from the same code with only one channel's 36 parameters plus Master. Those 37 parameters fit under Live's limit of 64, so Live shows them all without configuring, which makes it much nicer on Push. Is that acceptable, or should Single stay a mode of the one plugin?
-2. **Echo tempo.** The original stores a tempo per channel but plays all echoes at channel 1's tempo (`echo.md` 2); this spec follows the original. Should the other channels' tempos become active as an option? A global option "Echo follows host tempo" (default off, so kits sound as stored) would be useful in a DAW; decision 4 avoided tempo sync for sequencing, but this is a single number. Add it?
-3. **Receiving the original's CC messages.** Useful for people with a hardware controller set up for the original; low priority for Live users who map with Live itself. Proposal: not in version 1.
-4. **Master default.** 127 (0 dB) matches the original at full master. With the x8 output gain, full-level kits can clip; a default around 100 (-4.2 dB) gives headroom but changes the level of every factory kit. Proposal: 127.
-5. **Multi-out.** Proposal: the main output always carries the full mix and the six channel outputs are extra. The alternative (a channel routed to its own output leaves the main mix) needs a per-channel routing setting.
-6. **Names of the two extra waves** (codes 19 and 20): `tone-common.md` calls them d10 and d11; the choice is discussed in `tone-partials.md` section 8.
+The open questions of the first draft were answered on 12 December 2026 (decision 17): Single channel mode is a second plugin, "Syd Drums Single"; one global echo tempo with host sync, on by default; no reception of the original's CC messages in version 1; Master defaults to 127; and a per-channel output selector.

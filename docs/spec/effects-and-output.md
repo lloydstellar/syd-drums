@@ -260,7 +260,16 @@ L   = W(acc)                                                         R likewise
 
 ### 8.1 Channel outputs (multi-out)
 
-Optional six stereo outputs, one per channel: `L_c = W((floor(gL_c * lo(Y_c) / 2^15) + 2 * gL_c * hi(Y_c)) << 3)`, `R_c` likewise, with the same arithmetic and clamp as the main output. The main output always carries the full mix.
+Six optional stereo outputs, OUT 1..OUT 6, next to the main output. Each channel has an Output setting (`parameters.md`, slot 95): MAIN, or one of OUT 1..OUT 6. The sum of section 8 runs once per output bus, over the channels assigned to it:
+
+```
+acc_b = sum over channels c with output(c) = b of ( floor(gL_c * lo(Y_c) / 2^15) + 2 * gL_c * hi(Y_c) )
+out_b = W(acc_b << 3)                                                  R likewise
+```
+
+- A channel plays on exactly one bus, so a channel moved to OUT n leaves the main mix. Several channels may share a bus.
+- Master Level is part of `gL_c` and so applies to every bus. Each bus clips on its own.
+- If the host has the selected bus disabled, the channel plays on MAIN. All channels default to MAIN, so with no routing set up the main output is the full mix, as on the original.
 
 ## 9. Resampling to the host rate
 

@@ -8,7 +8,9 @@ The echo has no delay line and no audio path. It re-triggers the whole channel a
 |---|---|---|
 | Echo Feedback | 0..29 | 0..20: feedback mode with feedback amount 0..20. 21..29: repeat mode REP1..REP9 (`n = stored - 20` repeats) |
 | Echo Amount | 0..20 | level of the repeats relative to the hit |
-| Echo BPM | 0..570 | repeat tempo, 30..1000 BPM (section 2). Only channel 1's value is used, for all channels |
+| Echo Tempo (global) | 0..570 | repeat tempo, 30..1000 BPM (section 2), used when Echo Sync is off |
+| Echo Sync (global) | OFF, ON | ON: the repeat interval follows the host tempo and Echo Division |
+| Echo Division (global) | 1/2 .. 1/32 | note value of one repeat when synced |
 
 ## 2. Tempo
 
@@ -25,7 +27,19 @@ The repeat interval is one beat at that tempo: `P = 60 / BPM` seconds, or
 P_frames = 60 * Fs / BPM        (a real number; 120 BPM -> 19,042.97 frames)
 ```
 
-Echo BPM is stored per channel (most factory channels hold 120 BPM), but the original uses **one tempo for all six channels: the Echo BPM of channel 1**. The values of channels 2..6 are stored, shown and saved, and have no effect. Syd Drums does the same, so kits play their echoes as on the original. Factory kits where channel 1 holds a different tempo from the other channels therefore repeat every channel at channel 1's tempo.
+Echo BPM is stored per channel in a program (most factory channels hold 120 BPM), but the original uses **one tempo for all six channels: the Echo BPM of channel 1**. The values of channels 2..6 have no effect. Syd Drums therefore has one global Echo Tempo; importing a program takes channel 1's value, so kits play their echoes as on the original (decision 17).
+
+**Echo Sync** (global, default ON) replaces the tempo with the host's:
+
+```
+beats(division) = 2, 1.5, 1, 2/3, 0.75, 0.5, 1/3, 0.375, 0.25, 1/6, 0.125
+                  for 1/2, 1/4 D, 1/4, 1/4 T, 1/8 D, 1/8, 1/8 T, 1/16 D, 1/16, 1/16 T, 1/32
+P_frames = beats * 60 * Fs / host_BPM
+```
+
+With Sync on and no host tempo available (Standalone, or a host that reports none), the Echo Tempo is used with the division applied. A synced interval is computed when it is used (at append and at each re-append, section 4), so tempo changes in the host affect the following repeats. Sync times repeats from the hit, not from the host's beat grid: a hit that is late by some milliseconds gives repeats that are late by the same amount, as on the original.
+
+The exact tempo grid of section 5 applies only with Sync off (reference mode always has Sync off).
 
 ## 3. Feedback and amount
 
