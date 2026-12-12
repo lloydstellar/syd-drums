@@ -1,0 +1,411 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-12T22:26:33+00:00",
+  "title": "Design System: Syd Drums",
+  "extensions": {
+    "colorMeta": {
+      "brand-red": {
+        "role": "primary",
+        "displayName": "Brand Red",
+        "canonical": "#B9031A",
+        "tonalRamp": [
+          "#2E0006",
+          "#4F000B",
+          "#7A0212",
+          "#B9031A",
+          "#D93347",
+          "#EB7482",
+          "#F5B3BB",
+          "#FBE3E6"
+        ]
+      },
+      "white": {
+        "role": "primary",
+        "displayName": "White",
+        "canonical": "#FFFFFF",
+        "tonalRamp": [
+          "#262626",
+          "#474747",
+          "#6B6B6B",
+          "#8F8F8F",
+          "#B5B5B5",
+          "#D9D9D9",
+          "#F0F0F0",
+          "#FFFFFF"
+        ]
+      },
+      "pale-red": {
+        "role": "secondary",
+        "displayName": "Pale Red",
+        "canonical": "#F6C7CD",
+        "tonalRamp": [
+          "#3A1C20",
+          "#5E2D33",
+          "#8A454E",
+          "#B56A74",
+          "#D9959E",
+          "#EDB5BC",
+          "#F6C7CD",
+          "#FCEEF0"
+        ]
+      },
+      "deep-red": {
+        "role": "secondary",
+        "displayName": "Deep Red",
+        "canonical": "#8E0214",
+        "tonalRamp": [
+          "#2A0006",
+          "#45000A",
+          "#6B010F",
+          "#8E0214",
+          "#B4283A",
+          "#D2626F",
+          "#EAA6AE",
+          "#F9E0E3"
+        ]
+      },
+      "muted-numeral": {
+        "role": "secondary",
+        "displayName": "Muted Numeral",
+        "canonical": "#D98A94",
+        "tonalRamp": [
+          "#3A1A1E",
+          "#5C2930",
+          "#843D47",
+          "#AD5B66",
+          "#D98A94",
+          "#E6AAB2",
+          "#F1CDD2",
+          "#FAEDEF"
+        ]
+      },
+      "clip-yellow": {
+        "role": "tertiary",
+        "displayName": "Clip Yellow",
+        "canonical": "#FFD84D",
+        "tonalRamp": [
+          "#3D3000",
+          "#5E4A00",
+          "#8A6D00",
+          "#B89200",
+          "#E6B800",
+          "#FFD84D",
+          "#FFE68A",
+          "#FFF6D6"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#140A0B",
+        "tonalRamp": [
+          "#140A0B",
+          "#2A1416",
+          "#3A2023",
+          "#55343A",
+          "#6E3238",
+          "#8A5A5F",
+          "#B8979B",
+          "#EDE3E4"
+        ]
+      },
+      "ink-line": {
+        "role": "neutral",
+        "displayName": "Ink Line",
+        "canonical": "#3A2023",
+        "tonalRamp": [
+          "#140A0B",
+          "#2A1416",
+          "#3A2023",
+          "#55343A",
+          "#6E3238",
+          "#8A5A5F",
+          "#B8979B",
+          "#EDE3E4"
+        ]
+      },
+      "ink-ring": {
+        "role": "neutral",
+        "displayName": "Ink Ring",
+        "canonical": "#6E3238",
+        "tonalRamp": [
+          "#1F0D0F",
+          "#3A1A1E",
+          "#55262B",
+          "#6E3238",
+          "#8F4C53",
+          "#B27980",
+          "#D4ADB1",
+          "#F2E4E5"
+        ]
+      },
+      "ink-muted": {
+        "role": "neutral",
+        "displayName": "Ink Muted",
+        "canonical": "#8A5A5F",
+        "tonalRamp": [
+          "#241618",
+          "#3F282B",
+          "#5E3D41",
+          "#8A5A5F",
+          "#A57B7F",
+          "#C2A2A5",
+          "#DECBCD",
+          "#F5EEEF"
+        ]
+      },
+      "ink-selected": {
+        "role": "neutral",
+        "displayName": "Ink Selected",
+        "canonical": "#2A1416",
+        "tonalRamp": [
+          "#140A0B",
+          "#2A1416",
+          "#3A2023",
+          "#55343A",
+          "#6E3238",
+          "#8A5A5F",
+          "#B8979B",
+          "#EDE3E4"
+        ]
+      },
+      "hairline": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "rgba(255,255,255,0.35)",
+        "tonalRamp": []
+      },
+      "track": {
+        "role": "neutral",
+        "displayName": "Track",
+        "canonical": "rgba(255,255,255,0.22)",
+        "tonalRamp": []
+      }
+    },
+    "typographyMeta": {
+      "numeral-channel": {
+        "displayName": "Numeral Channel",
+        "purpose": "Channel number at the top of a channel page; shrinks to 48 px to fit 210 px."
+      },
+      "numeral-kit": {
+        "displayName": "Numeral Kit",
+        "purpose": "Head of each KIT column, the signature flyer move."
+      },
+      "readout": {
+        "displayName": "Read-out",
+        "purpose": "Last touched value; unit at half size on the same baseline."
+      },
+      "preset-name": {
+        "displayName": "Preset Name",
+        "purpose": "Header preset name; 30 px on KIT, 26 px on channel pages."
+      },
+      "wave-code": {
+        "displayName": "Wave Code",
+        "purpose": "Wave code in the wave selector (22 px) and KIT column head (14 px)."
+      },
+      "section-title": {
+        "displayName": "Section Title",
+        "purpose": "Block titles on channel pages."
+      },
+      "channel-name": {
+        "displayName": "Channel Name",
+        "purpose": "Wave name of a channel; 24 px on the channel page, 16 px in KIT columns."
+      },
+      "note": {
+        "displayName": "Note",
+        "purpose": "MIDI note in a KIT column head."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Menus, combo boxes, level and pan in KIT columns."
+      },
+      "value": {
+        "displayName": "Value",
+        "purpose": "Knob values, action words, setup rows."
+      },
+      "control": {
+        "displayName": "Control",
+        "purpose": "Text inside toggles, segments and the page switch."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Knob labels, drawing captions, the last touched line."
+      },
+      "tag": {
+        "displayName": "Tag",
+        "purpose": "MUTED, SOLO, SILENT tags."
+      }
+    },
+    "shadows": [],
+    "motion": [
+      {
+        "name": "hit-flash",
+        "value": "110ms",
+        "purpose": "A hit lights the strip dot and a 6 px white bar on the column top edge, then switches off; no easing."
+      },
+      {
+        "name": "meter-fall",
+        "value": "0.03 per frame at 30 Hz",
+        "purpose": "Strip meters jump to the peak and fall linearly."
+      },
+      {
+        "name": "refresh",
+        "value": "30 Hz",
+        "purpose": "Editor timer that repaints changed controls; there are no animated transitions."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "design",
+        "value": "1440px"
+      },
+      {
+        "name": "min",
+        "value": "960px"
+      },
+      {
+        "name": "max",
+        "value": "2880px"
+      }
+    ],
+    "canvas": {
+      "width": 1440,
+      "height": 900,
+      "scaling": "whole canvas scaled uniformly, size remembered per user"
+    },
+    "disabled": {
+      "unusedParameterOpacity": 0.35,
+      "disabledActionOpacity": 0.45
+    }
+  },
+  "components": [
+    {
+      "name": "Knob",
+      "kind": "custom",
+      "refersTo": "knob",
+      "description": "Flat white 270 degree arc on red with label and value; the main control.",
+      "html": "<div class=\"ds-knob\" tabindex=\"0\"><svg width=\"54\" height=\"54\" viewBox=\"0 0 54 54\"><path d=\"M13.6 40.4 A19 19 0 1 1 40.4 40.4\" fill=\"none\" stroke=\"rgba(255,255,255,0.22)\" stroke-width=\"6\"/><path d=\"M13.6 40.4 A19 19 0 0 1 27 8\" fill=\"none\" stroke=\"#FFFFFF\" stroke-width=\"6\"/></svg><span class=\"ds-knob-label\">DECAY</span><span class=\"ds-knob-value\">147 ms</span></div>",
+      "css": ".ds-knob{display:inline-flex;flex-direction:column;align-items:center;gap:4px;background:#B9031A;padding:12px 18px;outline:none;cursor:pointer}.ds-knob-label{font-family:'Barlow Condensed',sans-serif;text-transform:uppercase;font-weight:500;font-size:12px;letter-spacing:0.045em;color:#F6C7CD}.ds-knob-value{font-family:'Barlow Condensed',sans-serif;text-transform:uppercase;font-weight:500;font-size:14px;letter-spacing:0.045em;color:#FFFFFF;font-variant-numeric:tabular-nums}.ds-knob:hover .ds-knob-label,.ds-knob:focus-visible .ds-knob-label{color:#FFFFFF}.ds-knob:active .ds-knob-value{color:#FFFFFF}"
+    },
+    {
+      "name": "Toggle Box",
+      "kind": "button",
+      "refersTo": "toggle-box",
+      "description": "Square M, S or GROUP toggle; white fill with ground-coloured text when on.",
+      "html": "<div class=\"ds-toggles\"><button class=\"ds-toggle ds-toggle-on\">M</button><button class=\"ds-toggle\">S</button></div>",
+      "css": ".ds-toggles{display:inline-flex;gap:6px;background:#B9031A;padding:12px}.ds-toggle{font-family:'Barlow Condensed',sans-serif;text-transform:uppercase;font-weight:600;font-size:14px;letter-spacing:0.045em;height:20px;padding:0 8px;border:1px solid #F6C7CD;border-radius:0;background:transparent;color:#FFFFFF;cursor:pointer}.ds-toggle:hover,.ds-toggle:focus-visible{border-color:#FFFFFF;outline:none}.ds-toggle-on,.ds-toggle:active{background:#FFFFFF;border-color:#FFFFFF;color:#B9031A}"
+    },
+    {
+      "name": "Segments",
+      "kind": "chip",
+      "refersTo": "segments",
+      "description": "A row of choices in one pale outline; the active segment is a white fill.",
+      "html": "<div class=\"ds-seg\"><button class=\"ds-seg-item ds-seg-on\">EXP</button><button class=\"ds-seg-item\">LIN</button><button class=\"ds-seg-item\">GATE</button></div>",
+      "css": ".ds-seg{display:inline-flex;border:1px solid #F6C7CD;background:#B9031A;margin:12px}.ds-seg-item{font-family:'Barlow Condensed',sans-serif;text-transform:uppercase;font-weight:600;font-size:13px;letter-spacing:0.045em;height:22px;padding:0 9px;border:0;border-radius:0;background:transparent;color:#FFFFFF;cursor:pointer}.ds-seg-item:hover,.ds-seg-item:focus-visible{outline:1px solid #FFFFFF;outline-offset:-1px}.ds-seg-on,.ds-seg-item:active{background:#FFFFFF;color:#B9031A}"
+    },
+    {
+      "name": "Page Switch",
+      "kind": "nav",
+      "refersTo": "page-switch",
+      "description": "KIT and channel 1 to 6 tabs in a white outline at the right of the header.",
+      "html": "<nav class=\"ds-pages\"><a class=\"ds-page ds-page-on\" href=\"#\">KIT</a><a class=\"ds-page\" href=\"#\">1</a><a class=\"ds-page\" href=\"#\">2</a><a class=\"ds-page\" href=\"#\">3</a><a class=\"ds-page\" href=\"#\">4</a><a class=\"ds-page\" href=\"#\">5</a><a class=\"ds-page\" href=\"#\">6</a></nav>",
+      "css": ".ds-pages{display:inline-flex;border:1px solid #FFFFFF;background:#B9031A}.ds-page{font-family:'Barlow Condensed',sans-serif;text-transform:uppercase;font-weight:600;font-size:14px;letter-spacing:0.045em;width:39px;height:32px;display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,0.92);text-decoration:none}.ds-page:hover,.ds-page:focus-visible{color:#FFFFFF;outline:none}.ds-page-on,.ds-page:active{background:#FFFFFF;color:#B9031A}"
+    },
+    {
+      "name": "Status Strip Cell",
+      "kind": "custom",
+      "refersTo": "status-strip",
+      "description": "One channel cell of the ink strip: hit light, number and meter.",
+      "html": "<div class=\"ds-strip\"><div class=\"ds-cell\"><span class=\"ds-hit ds-hit-on\"></span><span class=\"ds-num\">2</span><span class=\"ds-meter\"><span style=\"width:82%\"></span></span></div><div class=\"ds-cell ds-cell-muted\"><span class=\"ds-hit\"></span><span class=\"ds-num\">4</span><span class=\"ds-tag\">MUTED</span></div><div class=\"ds-clip\">CLIP</div></div>",
+      "css": ".ds-strip{display:flex;align-items:center;background:#140A0B;height:44px}.ds-cell{display:flex;align-items:center;gap:8px;width:160px;height:44px;padding:0 14px;box-sizing:border-box;border-left:1px solid #3A2023;cursor:pointer}.ds-cell:hover{background:#2A1416}.ds-hit{width:9px;height:9px;border-radius:50%;border:1.5px solid #6E3238;box-sizing:border-box}.ds-hit-on{background:#FFFFFF;border-color:#FFFFFF}.ds-num{font-family:'Barlow Condensed',sans-serif;text-transform:uppercase;font-weight:500;font-size:14px;color:#FFFFFF}.ds-cell-muted .ds-num,.ds-tag{color:#8A5A5F}.ds-tag{font-family:'Barlow Condensed',sans-serif;text-transform:uppercase;font-weight:500;font-size:14px;letter-spacing:0.045em}.ds-meter{flex:1;height:6px;background:#3A2023;display:block}.ds-meter span{display:block;height:6px;background:#FFFFFF}.ds-clip{font-family:'Barlow Condensed',sans-serif;text-transform:uppercase;font-weight:600;font-size:14px;margin-left:16px;padding:2px 8px;background:#FFD84D;color:#140A0B}"
+    },
+    {
+      "name": "KIT Column",
+      "kind": "card",
+      "refersTo": "knob-quick",
+      "description": "Signature column: huge Michroma numeral, head row, toggles; deep red when muted.",
+      "html": "<div class=\"ds-cols\"><div class=\"ds-col ds-col-hit\"><div class=\"ds-numeral\">2</div><div class=\"ds-head\"><span class=\"ds-code\">d4</span> DRUM HEAD 4 <b>C#1</b></div></div><div class=\"ds-col ds-col-muted\"><div class=\"ds-numeral\">4</div><div class=\"ds-head\"><span class=\"ds-code\">d4</span> DRUM HEAD 4 <b>D#1</b></div></div></div>",
+      "css": ".ds-cols{display:flex;background:#B9031A}.ds-col{width:197px;padding:8px 14px 18px;box-sizing:border-box;border-left:1px solid rgba(255,255,255,0.35);border-top:6px solid transparent;background:#B9031A}.ds-col-hit{border-top-color:#FFFFFF}.ds-col-muted{background:#8E0214}.ds-numeral{font-family:'Michroma',sans-serif;font-size:92px;line-height:1;letter-spacing:-0.02em;color:#FFFFFF}.ds-col-muted .ds-numeral{color:#D98A94}.ds-head{font-family:'Barlow Condensed',sans-serif;text-transform:uppercase;font-weight:600;font-size:16px;letter-spacing:0.05em;color:#FFFFFF;display:flex;gap:6px;align-items:baseline}.ds-head b{margin-left:auto;font-weight:500;font-size:20px;letter-spacing:0.08em}.ds-code{font-family:'Michroma',sans-serif;font-size:14px;color:#F6C7CD;text-transform:none}"
+    },
+    {
+      "name": "Read-out",
+      "kind": "custom",
+      "refersTo": "readout",
+      "description": "Last touched parameter and its value in Michroma at the bottom of the left column.",
+      "html": "<div class=\"ds-readout\"><div class=\"ds-readout-name\">LAST TOUCHED &middot; 2 NOISE FILTER FREQ</div><div class=\"ds-readout-value\">224<small>Hz</small></div></div>",
+      "css": ".ds-readout{width:204px;padding:0 28px 24px;background:#B9031A}.ds-readout-name{border-top:1px solid #F6C7CD;padding-top:12px;font-family:'Barlow Condensed',sans-serif;text-transform:uppercase;font-weight:500;font-size:12px;letter-spacing:0.045em;color:#F6C7CD}.ds-readout-value{font-family:'Michroma',sans-serif;font-size:34px;color:#FFFFFF;margin-top:8px}.ds-readout-value small{font-size:17px;margin-left:6px}"
+    },
+    {
+      "name": "Popup Menu",
+      "kind": "custom",
+      "refersTo": "popup-menu",
+      "description": "Ink menu with brand-red highlight row and a dot for the ticked item.",
+      "html": "<ul class=\"ds-menu\"><li class=\"ds-menu-head\">TONE PITCH</li><li class=\"ds-menu-item\" tabindex=\"0\">Reset to default (C1)</li><li class=\"ds-menu-item ds-menu-ticked\" tabindex=\"0\">Type a value...</li><li class=\"ds-menu-sep\"></li><li class=\"ds-menu-item ds-menu-off\">Paste value</li></ul>",
+      "css": ".ds-menu{list-style:none;margin:0;padding:4px 0;width:240px;background:#140A0B;border:1px solid #3A2023;font-family:'Barlow Condensed',sans-serif;font-weight:500;font-size:16px;letter-spacing:0.045em}.ds-menu-head{color:#F6C7CD;font-weight:600;font-size:13px;letter-spacing:0.08em;padding:6px 28px 2px}.ds-menu-item{height:24px;line-height:24px;padding:0 10px 0 28px;color:#FFFFFF;position:relative;cursor:pointer;outline:none}.ds-menu-item:hover,.ds-menu-item:focus-visible,.ds-menu-item:active{background:#B9031A}.ds-menu-ticked::before{content:'';position:absolute;left:13px;top:9px;width:6px;height:6px;border-radius:50%;background:#FFFFFF}.ds-menu-off{color:#8A5A5F;pointer-events:none}.ds-menu-sep{height:1px;margin:4px 8px;background:#3A2023}"
+    },
+    {
+      "name": "Tooltip",
+      "kind": "custom",
+      "refersTo": "tooltip",
+      "description": "Deep red label placed above the hovered control.",
+      "html": "<div class=\"ds-tip\">2 Noise Filter Freq: 224 Hz</div>",
+      "css": ".ds-tip{display:inline-flex;align-items:center;height:26px;padding:0 10px;background:#8E0214;color:#FFFFFF;font-family:'Barlow Condensed',sans-serif;font-weight:500;font-size:15px;letter-spacing:0.045em}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Club Flyer",
+    "overview": "The plugin window is a techno night flyer set on a strict Swiss grid: one flat sheet of the brand red, white type, and the six channels laid out like the line-up. The channel numerals are the headliners, set huge in Michroma at the head of each column. Everything else is small, condensed and in capitals, the way the support acts and venue details sit on a printed flyer. It turns down the category default of dark grey panels with glowing, shaded knobs, and it does not imitate the hardware panel.\n\nThe interface is a JUCE component drawn at a fixed design size of 1440 x 900 and scaled as a whole (960 to 2880 px wide). All values in this file are design-size pixels as the C++ uses them; nothing reflows at other sizes. The only place the sheet is not red is the near-black status strip at the top, which carries the live signal: hit lights, meters, master level and the clip lamp. Yellow appears only when the output clips.\n\nState is shown by changing the ground, never by adding effects. A muted channel drops its whole column to deep red and fades its numeral. A hit lights a 6 px white bar along the top edge of the column for 110 ms. An active choice is a white fill with red text. A control that the current wave does not use is drawn at 35 % opacity.",
+    "keyCharacteristics": [
+      "One flat red ground (#B9031A); depth comes from tone (deep red, ink), not shadows.",
+      "White for type, knob arcs and active states; pale red for secondary labels.",
+      "Huge Michroma numerals as column heads; Barlow Condensed capitals with extra tracking for every label and value.",
+      "Square corners everywhere; 1 px hairlines divide the grid.",
+      "Fixed 1440 x 900 canvas, scaled as a whole."
+    ],
+    "rules": [
+      {
+        "name": "The One Sheet Rule",
+        "body": "The window ground is brand red; deep red replaces it only for a muted channel, and ink only for the status strip and the menus and alerts that float above the sheet. No other background colour exists.",
+        "section": "colors"
+      },
+      {
+        "name": "The Yellow Means Clipping Rule",
+        "body": "Clip Yellow is used for the clip lamp and for nothing else, so it can never be mistaken for decoration.",
+        "section": "colors"
+      },
+      {
+        "name": "The Inverted Active Rule",
+        "body": "Every on state (toggle, segment, page tab, update badge) is a solid white fill with the ground colour as text. On a muted column that text is deep red, so the fill takes the column's ground.",
+        "section": "colors"
+      },
+      {
+        "name": "The Squeeze Before Wrap Rule",
+        "body": "Text that does not fit is narrowed horizontally to at most 80 % of its width, then clipped. It never wraps and never drops below its role size except where a role says it shrinks (numeral, read-out).",
+        "section": "typography"
+      },
+      {
+        "name": "The Print Rule",
+        "body": "Nothing on the sheet casts a shadow or has a 3D bevel. If something needs to stand out, change its fill or its colour.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do keep the whole sheet brand red (#B9031A) and show a muted channel by switching its column to deep red (#8E0214).",
+      "Do mark every active state with a white fill and ground-coloured text.",
+      "Do set labels and values in Barlow Condensed capitals with +0.045 em tracking and tabular figures.",
+      "Do keep Michroma for numerals, the preset name, the read-out, wave codes and block titles.",
+      "Do divide columns and blocks with 1 px white hairlines at 35 % opacity.",
+      "Do draw a parameter the current wave does not use at 35 % opacity rather than hiding it.",
+      "Do place every value in design-size pixels on the 1440 x 900 canvas and let the editor scale."
+    ],
+    "donts": [
+      "Don't use Clip Yellow (#FFD84D) for anything but the clip lamp.",
+      "Don't use ink (#140A0B) as a ground on the sheet itself; it belongs to the status strip and the menus and alerts above the sheet.",
+      "Don't add shadows, gradients, glows, bevels or 3D knobs.",
+      "Don't round the corners of boxes, segments, menus or tooltips.",
+      "Don't set small labels or values in Michroma; it is too wide below 13 px.",
+      "Don't use thin or light weights for white text on red; Medium 500 is the lightest.",
+      "Don't use the word \"Nord\" anywhere in the interface (decision 1)."
+    ]
+  }
+}
