@@ -25,6 +25,7 @@ Read first:
   - `ParamSpec`: the host parameter table (IDs, names, labels, ranges, host list order) and the display text of every value (parameters.md sections 4 and 5). Plain C++.
   - `EngineBridge`: the plugin's only door into `syd::Engine`. Engine functions that don't exist yet are detected at compile time and become no-ops; `EngineBridge::missingEngineFunctions()` lists them (the self test prints it).
   - `Kit`, `UserBank`: kit presets and the USER bank (`Lloyd Stellar/Syd Drums/User Bank.json` in the user's data folder, decision 11).
+  - `Presets`: the built-in FACTORY and TECHNO/ELECTRO banks and the channel presets, JSON in `src/plugin/presets/` embedded as binary data. Generated in the research repository (`work/scripts/make_presets.py`); don't edit by hand. Sources and credits: `docs/presets.md`.
   - `PluginEditor`: a placeholder test panel (menu, setup rows, JUCE's generic parameter list, `.nd2p`/`.nd2_bank` import by menu or drag and drop, update check). The real interface is phase 5 and goes through the Impeccable design process (decision 5); don't design anything in the placeholder.
 - `src/tools/`:
   - `syd-render`: program and hits to WAV, for tests and the comparison with the reference.

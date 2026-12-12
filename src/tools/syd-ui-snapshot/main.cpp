@@ -7,11 +7,13 @@
 
 #include "PluginEditor.h"
 #include "PluginProcessor.h"
+#include "Presets.h"
 
 #include <juce_gui_extra/juce_gui_extra.h>
 
 #include <cmath>
 #include <cstdio>
+#include <set>
 
 namespace
 {
@@ -175,6 +177,56 @@ int selfTest()
               ".nd2p import keeps the values and takes the echo tempo");
         proc.loadKit(imported);
         check(proc.currentKit().echoTempo == 321 && proc.kitName() == "IMPORTED", "imported kit loads");
+    }
+
+    // built-in presets (docs/presets.md): the banks parse, names are unique, everything loads unchanged
+    {
+        auto readBack = [&proc](const Kit& kit)
+        {
+            auto back = proc.currentKit();
+            for (int ch = PluginProcessor::kChannels; ch < syd::kNumChannels; ++ch) // Single holds channel 1 only
+            {
+                back.channels[size_t(ch)] = kit.channels[size_t(ch)];
+                back.velocityCurve[size_t(ch)] = kit.velocityCurve[size_t(ch)];
+            }
+            return back;
+        };
+        bool factory = false;
+        for (const auto& bank : presets::kitBanks())
+        {
+            std::set<juce::String> names;
+            bool same = true;
+            for (const auto& e : bank.kits)
+            {
+                names.insert(e.kit.name);
+                proc.loadKit(e.kit);
+                same = same && readBack(e.kit) == e.kit;
+            }
+            check(!bank.kits.empty() && names.size() == bank.kits.size(),
+                  bank.name + " bank: " + juce::String(int(bank.kits.size())) + " kits with unique names");
+            check(same, bank.name + " bank: every kit loads and reads back unchanged");
+            if (bank.name == "FACTORY")
+                factory = bank.kits.size() == 200;
+        }
+        check(presets::kitBanks().size() == 2 && factory, "FACTORY (200 kits) and TECHNO/ELECTRO are built in");
+
+        const auto& list = presets::channelPresets();
+        std::set<juce::String> names;
+        bool same = true;
+        const int ch = PluginProcessor::kChannels - 1;
+        for (const auto& p : list)
+        {
+            names.insert(p.name);
+            proc.loadChannel(ch, p.params, p.velocityCurve);
+            const auto kit = proc.currentKit();
+            for (const auto& info : syd::paramTable())
+                if (info.id != syd::Param::EchoBpm)
+                    same = same && kit.channels[size_t(ch)][info.id] == p.params[info.id];
+            same = same && kit.velocityCurve[size_t(ch)] == p.velocityCurve;
+        }
+        check(!list.empty() && names.size() == list.size(),
+              juce::String(int(list.size())) + " channel presets with unique names in " + juce::String(int(presets::channelCategories().size())) + " types");
+        check(same, "every channel preset loads unchanged");
     }
 
     // latency per host rate

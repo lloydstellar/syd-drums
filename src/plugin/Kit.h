@@ -29,5 +29,10 @@ struct Kit
     juce::var toVar() const;
     static std::optional<Kit> fromVar(const juce::var& v);
 
+    // One channel in that JSON form, also used by channel presets. channelFromVar starts from
+    // the INIT values and clamps; keys that are missing keep their INIT value.
+    static juce::var channelToVar(const syd::ChannelParams& params, int velocityCurve);
+    static void channelFromVar(const juce::var& v, syd::ChannelParams& params, int& velocityCurve);
+
     bool operator==(const Kit& other) const;
 };

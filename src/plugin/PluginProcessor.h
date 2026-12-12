@@ -86,6 +86,8 @@ public:
     // Message thread. A kit load is one state change: the audio thread takes all of its values at
     // the same engine frame, never half of them. Syd Drums Single takes channel 1 of the kit.
     void loadKit(const Kit& kit);
+    // One channel's sound (a channel preset), also one state change. The kit name stays.
+    void loadChannel(int ch, const syd::ChannelParams& sound, int velocityCurve);
     Kit currentKit() const;
     juce::String kitName() const;
 

@@ -17,19 +17,33 @@ Kit Kit::fromProgram(const syd::Program& program, const juce::String& name)
     return kit;
 }
 
+juce::var Kit::channelToVar(const syd::ChannelParams& params, int velocityCurve)
+{
+    auto* o = new juce::DynamicObject();
+    for (const auto& info : syd::paramTable())
+        if (isKitParam(info.id))
+            o->setProperty(juce::Identifier(juce::String(info.key.data(), info.key.size())), params[info.id]);
+    o->setProperty("velocity_curve", velocityCurve);
+    return juce::var(o);
+}
+
+void Kit::channelFromVar(const juce::var& c, syd::ChannelParams& params, int& velocityCurve)
+{
+    params = syd::ChannelParams {};
+    for (const auto& info : syd::paramTable())
+    {
+        const juce::Identifier key(juce::String(info.key.data(), info.key.size()));
+        if (isKitParam(info.id) && c.hasProperty(key))
+            params[info.id] = juce::jlimit(0, info.maxValue, int(c[key]));
+    }
+    velocityCurve = juce::jlimit(0, kNumVelocityCurves - 1, int(c["velocity_curve"]));
+}
+
 juce::var Kit::toVar() const
 {
     juce::Array<juce::var> chans;
     for (int ch = 0; ch < syd::kNumChannels; ++ch)
-    {
-        auto* o = new juce::DynamicObject();
-        for (const auto& info : syd::paramTable())
-            if (isKitParam(info.id))
-                o->setProperty(juce::Identifier(juce::String(info.key.data(), info.key.size())),
-                               channels[size_t(ch)][info.id]);
-        o->setProperty("velocity_curve", velocityCurve[size_t(ch)]);
-        chans.add(juce::var(o));
-    }
+        chans.add(channelToVar(channels[size_t(ch)], velocityCurve[size_t(ch)]));
     auto* root = new juce::DynamicObject();
     root->setProperty("name", name);
     root->setProperty("echo_tempo", echoTempo);
@@ -49,16 +63,7 @@ std::optional<Kit> Kit::fromVar(const juce::var& v)
     if (v.hasProperty("echo_tempo"))
         kit.echoTempo = juce::jlimit(0, syd::paramInfo(syd::Param::EchoBpm).maxValue, int(v["echo_tempo"]));
     for (int ch = 0; ch < syd::kNumChannels; ++ch)
-    {
-        const auto& c = (*chans)[ch];
-        for (const auto& info : syd::paramTable())
-        {
-            const juce::Identifier key(juce::String(info.key.data(), info.key.size()));
-            if (isKitParam(info.id) && c.hasProperty(key))
-                kit.channels[size_t(ch)][info.id] = juce::jlimit(0, info.maxValue, int(c[key]));
-        }
-        kit.velocityCurve[size_t(ch)] = juce::jlimit(0, kNumVelocityCurves - 1, int(c["velocity_curve"]));
-    }
+        channelFromVar((*chans)[ch], kit.channels[size_t(ch)], kit.velocityCurve[size_t(ch)]);
     return kit;
 }
 

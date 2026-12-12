@@ -50,6 +50,7 @@ if(SYD_BUILD_TESTS)
         tests/test_noise.cpp
         tests/test_program.cpp
         tests/test_tail.cpp
+        tests/test_tone.cpp
         tests/test_voice.cpp)
     target_link_libraries(syd_tests PRIVATE syd_core)
     add_test(NAME core COMMAND syd_tests)
@@ -98,7 +99,16 @@ if(SYD_BUILD_PLUGIN)
         src/plugin/ParamSpec.cpp
         src/plugin/PluginEditor.cpp
         src/plugin/PluginProcessor.cpp
+        src/plugin/Presets.cpp
         src/plugin/UserBank.cpp)
+
+    # Built-in presets (decision 13, docs/presets.md), generated in the research repository.
+    # Each bank is one file; leaving a file out here removes that bank from the plugins.
+    juce_add_binary_data(syd_preset_data SOURCES
+        src/plugin/presets/factory.json
+        src/plugin/presets/techno-electro.json
+        src/plugin/presets/channels.json)
+    set_target_properties(syd_preset_data PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
     # One code base, two plugins (decision 17). SINGLE selects SYD_SINGLE in the sources.
     function(syd_add_plugin target)
@@ -132,6 +142,7 @@ if(SYD_BUILD_PLUGIN)
         target_link_libraries(${target}
             PRIVATE
                 syd_core
+                syd_preset_data
                 juce::juce_audio_utils
             PUBLIC
                 juce::juce_recommended_config_flags
@@ -155,7 +166,7 @@ if(SYD_BUILD_PLUGIN)
             JUCE_WEB_BROWSER=0
             JUCE_USE_CURL=0)
         target_link_libraries(${toolName} PRIVATE
-            syd_core juce::juce_audio_utils juce::juce_gui_extra juce::juce_recommended_config_flags)
+            syd_core syd_preset_data juce::juce_audio_utils juce::juce_gui_extra juce::juce_recommended_config_flags)
         if(SYD_BUILD_TESTS)
             add_test(NAME ${toolName} COMMAND ${toolName} --selftest)
             set_tests_properties(${toolName} PROPERTIES ENVIRONMENT "LLOYDSTELLAR_NO_UPDATE_CHECK=1")

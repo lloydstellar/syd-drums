@@ -441,6 +441,19 @@ void PluginProcessor::loadKit(const Kit& kit)
     updateHostDisplay(ChangeDetails().withNonParameterStateChanged(true));
 }
 
+void PluginProcessor::loadChannel(int ch, const syd::ChannelParams& sound, int velocityCurve)
+{
+    if (ch < 0 || ch >= kChannels)
+        return;
+    beginStateChange();
+    for (const auto& info : syd::paramTable())
+        if (info.id != syd::Param::EchoBpm)
+            setParamValue(storedParam(ch, info.id), sound[info.id]);
+    setSetup(kVelocityCurve, ch, velocityCurve);
+    endStateChange();
+    updateHostDisplay(ChangeDetails().withNonParameterStateChanged(true));
+}
+
 Kit PluginProcessor::currentKit() const
 {
     Kit kit;

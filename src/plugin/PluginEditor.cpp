@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include "Presets.h"
 
 #include <lloydstellar/UpdateCheck.h>
 
@@ -214,8 +215,42 @@ void PluginEditor::showMenu()
 {
     juce::PopupMenu menu;
     menu.addItem("Init kit", [this] { proc_.loadKit(Kit {}); });
+
+    // channel presets: per channel (Syd Drums) or for the one channel (Single), by category
+    auto channelMenu = [this](int ch)
+    {
+        juce::PopupMenu m;
+        const auto& list = presets::channelPresets();
+        for (const auto& category : presets::channelCategories())
+        {
+            juce::PopupMenu sub;
+            for (size_t i = 0; i < list.size(); ++i)
+                if (list[i].category == category)
+                    sub.addItem(list[i].name, [this, ch, i]
+                    {
+                        const auto& p = presets::channelPresets()[i];
+                        proc_.loadChannel(ch, p.params, p.velocityCurve);
+                    });
+            m.addSubMenu(category, sub);
+        }
+        return m;
+    };
 #if !SYD_SINGLE
-    menu.addItem("Import .nd2p or .nd2_bank...", [this] { chooseImportFile(); });
+    for (size_t b = 0; b < presets::kitBanks().size(); ++b)
+    {
+        const auto& bank = presets::kitBanks()[b];
+        juce::PopupMenu bankMenu;
+        for (const auto& category : bank.categories)
+        {
+            juce::PopupMenu sub;
+            for (size_t i = 0; i < bank.kits.size(); ++i)
+                if (bank.kits[i].category == category)
+                    sub.addItem(juce::String(int(i) + 1).paddedLeft('0', 3) + "  " + bank.kits[i].kit.name,
+                                [this, b, i] { proc_.loadKit(presets::kitBanks()[b].kits[i].kit); });
+            bankMenu.addSubMenu(category, sub);
+        }
+        menu.addSubMenu("Load from " + bank.name + " bank", bankMenu);
+    }
     juce::PopupMenu load;
     for (int slot = 0; slot < UserBank::kSlots; ++slot)
         if (!proc_.userBank.isInit(slot))
@@ -223,6 +258,13 @@ void PluginEditor::showMenu()
                          [this, slot] { proc_.loadKit(proc_.userBank.kit(slot)); });
     menu.addSubMenu("Load from USER bank", load, load.getNumItems() > 0);
     menu.addItem("Save to USER bank...", proc_.userBank.firstInit() >= 0, false, [this] { saveToUserBank(); });
+    juce::PopupMenu channels;
+    for (int ch = 0; ch < syd::kNumChannels; ++ch)
+        channels.addSubMenu("Channel " + juce::String(ch + 1), channelMenu(ch));
+    menu.addSubMenu("Load channel preset", channels, !presets::channelPresets().empty());
+    menu.addItem("Import .nd2p or .nd2_bank...", [this] { chooseImportFile(); });
+#else
+    menu.addSubMenu("Load channel preset", channelMenu(0), !presets::channelPresets().empty());
 #endif
     menu.addSeparator();
     menu.addSectionHeader(juce::String(JucePlugin_Name) + " " + JucePlugin_VersionString);
