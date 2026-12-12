@@ -1,0 +1,170 @@
+# Syd Drums functional specification
+
+This folder describes the Syd Drums sound engine well enough to build it from scratch. It is a clean-room description: behaviour, math, word widths, rounding and update rates. It contains no code from the original instrument and no copied tables. Where the original uses a stored table, this spec gives a formula that regenerates it, or a fitted formula with its maximum error. Every place where the spec is not yet exact is listed under "Exactness gaps" at the end of each file and collected at the end of this file.
+
+## Files
+
+| File | Contents |
+|---|---|
+| `README.md` | This file: conventions, frame grid, signal flow, render order, global list of exactness gaps |
+| `parameters.md` | Complete parameter inventory: every channel and global parameter, ranges, display, defaults, storage in `.nd2p`, CC numbers, automation, host parameter IDs, the KIT quick page, import formats |
+| `voice.md` | Note starts, MIDI handling, note map, chromatic mode, velocity and curves, retrigger, mute group and choke |
+| `noise.md` | Noise source (two shared streams, independent option), noise VCA, noise filter (7 types), cutoff, resonance and gain mapping |
+| `envelopes.md` | Noise envelope: attack, decay E/L/G, Dec Lo, LFO1..3, CLP1..9, choke release |
+| `click.md` | The click generator and its 36 types |
+| `echo.md` | The re-trigger echo: tempo grid, feedback curve, repeat counts, mute group interaction |
+| `effects-and-output.md` | Mix law, distortion (driv, Srr, rinG), click insertion, EQ, level, pan, master, smoothing, output scaling and clipping, multi-out, resampling |
+| `tone-common.md` and the other `tone-*.md` files | The tone models (written separately). They define the tone output `tone_c`, the tone amplitude envelope (Tone Decay E/L, Tone Dec Lo), pitch, bend, punch, timbre and the per-model velocity terms |
+
+## Conventions
+
+### Sample rate and time
+
+- The engine runs at **Fs = 78,000,000 / 2048 = 38,085.9375 Hz**. One output sample is called a **frame**.
+- Slower update rates are integer divisions of Fs: Fs/2 = 19,042.97 Hz (written F2), Fs/4 = 9,521.48 Hz, Fs/16 = 2,380.37 Hz, Fs/32 = 1,190.19 Hz, Fs/256 = 148.77 Hz. They run on the frame grid described below.
+- The engine always runs at Fs, whatever the host rate is, and is resampled to the host rate at the very end (`effects-and-output.md`, section "Resampling").
+
+### Numbers and fixed point
+
+The engine is integer arithmetic. Notation used throughout:
+
+| Notation | Meaning |
+|---|---|
+| Q15 | signed 16-bit word `x`, value `x / 32768`, range -1.0 to 32767/32768. "1.0" in a Q15 context means 32767 unless stated otherwise |
+| Q31 | signed 32-bit word, value `x / 2^31` |
+| ACC | 40-bit signed accumulator, value `x / 2^31`, range -256.0 to just under +256.0. Sums are formed in an ACC and saturate at the 40-bit limits |
+| `a * b` (fractional) | product of two Q15 words as a Q31 value: the integer product shifted left by one bit, held in an ACC (so -1.0 x -1.0 = +1.0 is representable) |
+| `rnd(A)` | convergent rounding of an ACC to Q15: round `A / 2^16` to the nearest integer, ties to even |
+| `sat16(x)` | clamp to -32768..32767 |
+| `qmul(a, b)` | `sat16(rnd(a * b))`, the usual Q15 product. Equal to `round_half_even(a*b / 32768)` clamped |
+| `qsq(a)` | `qmul(a, a)` |
+| `floor`, `round` | `round` means round half to even unless a section says otherwise |
+| `hi16(s)`, `lo16(s)` | upper and lower 16 bits of a 32-bit word |
+| `a..b` | inclusive integer range |
+
+Rule of thumb from the original: every value stored to a 16-bit state is rounded (convergent) and saturated; sums and products in between keep full 40-bit precision. Sections state where they differ.
+
+Two details of the original's multiply and divide instructions were taken from the chip maker's documentation and never measured on hardware: how a mixed signed/unsigned multiply fills the low accumulator bits, and the rounding of the divide instruction. Either can change at most one LSB of a Q15 result. They are listed as gaps where they matter.
+
+### What "exact" means
+
+Syd Drums is checked against a reference emulator of the original instrument (kept outside this repository). A block is **exact** when, for the same program, the same note events and the same noise generator start state, it produces the same integer words as the reference in every frame. The comparison runs in **reference mode** (below). The only planned exceptions are the tone models that use per-hit random variation (decision 10): there the statistics must match, not the sequence.
+
+### Reference mode
+
+Decision 8 fixes some timing quirks of the original. The fixes change the output, so for the bit-exact comparison the engine has a **reference mode** that is only reachable from the command-line renderer and the test suite, never from the plugin interface. In reference mode:
+
+1. Note starts are deferred to the next frame boundary where the frame counter becomes `n ≡ 8 (mod 16)` (`voice.md`).
+2. Incoming note events are processed one at a time, at most one per 1/1250 s, in arrival order.
+3. Level, pan and master gains use the original smoother that rounds down and stops short of a rising target (`effects-and-output.md`).
+4. Echo repeats run on the original's 749.9423 Hz and 400 Hz ticks with a single first-in first-out queue (`echo.md`). The phases of these two ticks relative to the frame counter are set by the test.
+5. Edits of hit-shaping parameters act on a sounding note the way the original does (`envelopes.md`, "Live edits"), instead of being latched at the next note start.
+6. Noise uses the two shared streams (the default anyway).
+
+Everything else is the same in both modes.
+
+## Frame grid
+
+Each channel keeps a 16-bit frame counter `n` (see "Per-channel counters" below for why there is one per channel). After every frame the counter is incremented, and then the task group for the new value runs:
+
+| Condition on the new `n` | Task group | Used by |
+|---|---|---|
+| `n` odd | Fs/2 | noise envelope step, click excitation decay and sine oscillator |
+| `n ≡ 2 (mod 4)` | Fs/4 | click pulse counter, level/pan smoothers |
+| `n ≡ 8 (mod 16)` | Fs/16 | click chirp glide, then note starts (reference mode) |
+| `n ≡ 16 (mod 32)` | Fs/32 | noise filter coefficient update, tone pitch refresh, punch, bend decay (tone files) |
+| `n ≡ 128 (mod 256)` | Fs/256 | envelope renormalisation (noise envelope, bend) |
+
+The conditions never overlap, so at most one group runs per boundary. A note start is applied at a boundary, after that boundary's task group, so it affects the next frame rendered.
+
+### Per-channel counters (decision 8: sample-accurate note starts)
+
+The original has one counter for the whole instrument and starts notes only at `n ≡ 8 (mod 16)` boundaries. That gives every hit the same internal timing relative to the sub-rate tasks. Starting notes at any frame without care would break that: for example the shortest click pulse (`click.md`, P9) would come out 2 to 5 samples long depending on where the note fell, a level difference of up to 4 dB.
+
+Syd Drums therefore keeps one counter per channel, all starting at 0 together. When a note starts on channel `c` at a boundary, the channel's counter is moved to the nearest value with `n_c ≡ 8 (mod 16)` (add `delta = 8 - (n_c mod 16)`, which lies in -7..+8), the Fs/16 group runs for the new value, and then the voice starts. Task groups that the old counter value would have run at this boundary are skipped. For a sound that is still decaying this shifts its slow tasks by at most 8 frames (0.2 ms), which is inaudible, and every new hit gets exactly the original's internal timing.
+
+In reference mode notes only start where all counters are already `≡ 8 (mod 16)`, so no counter ever moves and the result equals the original's single counter.
+
+Global blocks that are not part of a voice (the noise generator, the output smoothers, the echo scheduler) use a separate global frame counter that is never moved.
+
+## Signal flow of one channel
+
+```
+                    noise word w_c (noise.md)
+                          |
+                 noise envelope e_c (envelopes.md)
+                          v
+                   VCA: rnd(e_c * w_c)
+                          v
+         noise filter, 1 or 2 SVF sections (noise.md)      tone model (tone-*.md)
+           input gain includes the Mix noise gain           output includes the Mix tone gain
+                          |                                        |
+                          +------------------ + -------------------+
+                                              v
+                                       x = (tone + noise) / 4
+                                              v
+                                 distortion (driv / Srr / rinG)
+                                              v
+                 click output of the previous frame ---> +        (click.md)
+                                              v
+                                   channel EQ (incl. fixed -12 dB)
+                                              v
+                                            y_c
+                                              v
+                      L = clip(8 * sum_c gL_c * y_c[n-1]),  R likewise
+                      gL_c, gR_c = smoothed level x master x pan
+```
+
+The echo has no audio path: it re-triggers the channel (`echo.md`). The click bypasses the distortion and is not affected by Mix.
+
+## Render order per frame
+
+For every frame:
+
+1. **Noise words.** Form the channel noise words from the current generator state (`noise.md`), then advance the generator one step.
+2. **For each channel c = 1..6** (channels are independent within a frame; any order gives the same result):
+   1. Noise: `rnd(e_c * w_c)` into the noise filter with its current coefficients, giving `noise_c` (`noise.md`).
+   2. Tone: `tone_c` from the tone model (`tone-common.md`).
+   3. Tail: `x = (tone_c + noise_c) / 4`, distortion, plus the click output computed in the previous frame, then the EQ, giving `y_c` (`effects-and-output.md`).
+   4. Click: run the per-frame click update; its output is used in the next frame (`click.md`).
+3. **Output.** `L = clip(8 * sum gL_c * y_c)` and `R` likewise, using `y_c` of the previous frame and the current smoothed gains. Store this frame's `y_c` for the next frame. The engine latency from tail input to output word is 2 frames (one for the click, one for the output delay, which apply to different signals; see `effects-and-output.md`).
+4. **Counters and tasks.** Increment the global counter and every channel counter; run the task group of each (frame grid above).
+5. **Events.** Apply note starts and due echo repeats that belong at this boundary (`voice.md`, `echo.md`).
+
+The six per-channel stereo outputs (multi-out) are taken at step 3 from the same `gL_c * y_c` products (`effects-and-output.md`).
+
+## Where the tone models plug in
+
+The tone files are written separately. This part of the spec relies on them for:
+
+- `tone_c`: the tone model output in the same scale as `noise_c`, with the Mix tone gain already applied (`tone-common.md`).
+- The tone amplitude envelope (Tone Decay, Tone Decay Type E/L, Tone Dec Lo) and its fast release on a mute group choke.
+- The pitch index, the chromatic note offset, bend, punch and timbre, and the velocity terms `v/2` and `v^4` (`voice.md` lists all velocity terms in one table).
+- What happens to a sounding tone on retrigger (phase continuity) and the per-hit random variation (decision 10).
+
+## Exactness gaps (all files)
+
+This is the combined list. Each file explains its own items in more detail. "Fit" means a formula that approximates a table of the original; the implementation can only be exact once the fit is replaced by an exact formula or the integer values are confirmed against the reference.
+
+| # | Where | Gap |
+|---|---|---|
+| 1 | all | Multiply-to-accumulator low bits for mixed signed/unsigned products, and divide rounding: taken from documentation, at most 1 LSB per operation |
+| 2 | frame grid | Which task group each noise-path task runs in is partly assumed (noise cutoff in the Fs/32 group, envelope renormalisation in the Fs/256 group, level smoothers in the Fs/4 group) |
+| 3 | noise.md | Cutoff table: fit `fc(i)`, max error 0.18 Hz; storage format of the coefficient `g` and the computation of `F = 2g/D` and `2R/D` (square root and divide) not specified at word level |
+| 4 | noise.md | Type scale factors given to 2 decimals (0.98, 0.96); exact integers unknown |
+| 5 | noise.md | Gain `Qw` and the high-pass compensation polynomial: formula given, integer evaluation order unknown |
+| 6 | noise.md | Word-level order of operations inside the filter section (where the input gain and the Nyquist-zero taps are applied, rounding points) |
+| 7 | envelopes.md | Master decay time table: fit, max error 0.15 %; attack step table: fit within 9 us; exponential coefficient table: formula, max error 4 LSB; LFO/clap period table: fit, max error 0.34 % |
+| 8 | envelopes.md | Word-level envelope representation (16-bit mantissa with exponent, renormalised at Fs/256) and the integer form of the Dec Lo crossfade |
+| 9 | envelopes.md | LFO and CLP peak decay per cycle: given as real factors; integer form unknown |
+| 10 | click.md | Per-type click settings: only partly known (pulse lengths, filter corner frequencies, ranges of the time constants); the integer coefficients of most types are missing |
+| 11 | click.md | Sine table for the chirp oscillator: 2048 points, amplitude and rounding not specified |
+| 12 | voice.md | The five pad velocity curves: 33 points each; neither the points nor an exact formula are in the clean material |
+| 13 | echo.md | Feedback table: fit, max error 9.5 LSB; integer form of Echo Amount assumed by analogy |
+| 14 | echo.md | Queue overflow behaviour (256 entries) unknown |
+| 15 | effects-and-output.md | Distortion: the waveshaper curve (257 points), the drive and makeup tables (fits with 443 and 65 LSB error), the ring modulator rate table (fit, 7.6 % error) |
+| 16 | effects-and-output.md | EQ: centre frequency fit (0.18 %), the band gain table and the rounding of the four filter coefficients |
+| 17 | effects-and-output.md | Integer forms of the Mix, Level, Pan and master laws and the order of the gain products |
+| 18 | effects-and-output.md | Exact accumulator alignment of `(tone + noise)/4` and of the click insertion |
+| 19 | effects-and-output.md | Whether the Srr and rinG oscillators advance while the distortion is bypassed |
+| 20 | voice.md, echo.md | Reference-mode only: phase of the 1/1250 s MIDI serialisation and of the 749.94 Hz and 400 Hz echo ticks |

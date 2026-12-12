@@ -8,7 +8,7 @@ Updated 12 December 2026. Decisions are logged in [docs/decisions.md](docs/decis
 
 - **Name**: Syd Drums, maker Lloyd Stellar. No "Nord" in the name, UI or visual design (decision 1).
 - **Two repositories**: `syd-drums-research` (private forever: firmware, decompiled code, analysis) and `syd-drums` (this one: own code, spec, tests; public at release) (decision 1).
-- **Clean room**: the plugin is written from a functional spec, never by translating decompiled code. No tables copied from the firmware (decision 2).
+- **Own code**: the plugin is written from the functional spec (and the research notes where needed), never by translating decompiled code one to one. No firmware tables or addresses in this repository (decision 2).
 - **Reference**: an emulator that runs the original firmware, kept in the research repository and never shipped. The hardware is broken, so all tests run on a laptop (decision 3).
 - **Triggering**: from the DAW over MIDI, no built-in sequencer. Channels 1 to 6 on C1 to F1 (notes 36 to 41) (decision 4).
 - **Interface**: designed with Impeccable after the parameter list is final. Every sound parameter has its own visible control: no shift keys, no menus (decision 5).
@@ -64,7 +64,7 @@ Work goes phase by phase, with at most one or two agents at a time.
 - The spec describes behaviour, including the arithmetic that matters for an exact match (word sizes, rounding, saturation, update rates), but no code and no firmware addresses.
 - Tables become formulas with a stated maximum error, or a generator script with its fitted constants. Per-wave mode data (frequency ratios, strike amplitudes, decays) is described as the physical model's parameters.
 - Parameter inventory: the full list of channel and global parameters with ranges, steps, display units and defaults. This list is also the input for phase 5.
-- Review step: check every spec file for transliterated code and copied tables before implementation starts.
+- Quick check of the spec files for firmware addresses, transliterated code and copied tables before they are committed.
 
 ### Phase 2: reference emulator (research repository)
 
@@ -170,6 +170,6 @@ Preset banks: settled in decision 13.
 
 - **Instruction details**: the multiply-to-accumulator shift and divide rounding are taken from Microchip's manual, not measured. The effect is at most 1 LSB of a 16-bit word.
 - **Analog output stage**: not in the firmware and not measurable without the hardware. The digital output will match; the colour of the codec and output circuit is unknown.
-- **Clean-room boundary**: the more exact the spec, the closer it comes to the original code. The review step in phase 1 and keeping all research material out of this repository are the safeguards.
+- **Code boundary**: the more exact the implementation, the closer it comes to the original code. Writing our own code from the spec, regenerating tables, and keeping all research material out of this repository are the safeguards.
 - **Emulator speed**: the corpus needs a fast reference. If the C++ port is slow to get right, the per-module comparisons in the research repository still work with the Python emulators.
 - **Mac without signing**: without an Apple Developer account macOS blocks the plugin until the user allows it. That goes into the installation instructions.

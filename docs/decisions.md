@@ -18,9 +18,13 @@ Rules for this repository:
 - No "Nord" in the product name, UI or visual design.
 - The history is audited before the repository goes public.
 
-## 2. Clean-room process (2026-12-12)
+## 2. Own code, written from the research (2026-12-12, relaxed later the same day)
 
-The research produces a functional spec: parameters, ranges, curves, and the DSP algorithms described as math and prose. The plugin is written from that spec, not by translating decompiled code.
+The research produces a functional spec: parameters, ranges, curves, and the DSP algorithms described as math and prose. The plugin is implemented from that spec. Where the spec leaves something open (for example an exactness detail), the implementer may look at the research notes, including the detailed ones.
+
+The rule that stays: no Clavia code goes into the plugin or this repository. Nothing is translated one to one from the decompiled firmware, no firmware tables are copied (they are regenerated from formulas or fitted constants), and no firmware addresses or disassembly appear here. Syd Drums is our own code with the same behaviour.
+
+Earlier today the plan was a strict clean room (separate people for research and implementation, spec as the only bridge). Erik chose the lighter rule above; the strict version gives a stronger legal position, the lighter one is faster and makes an exact match easier.
 
 ## 3. Reference for testing: emulator (2026-12-12)
 
