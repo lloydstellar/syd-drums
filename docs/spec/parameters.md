@@ -259,7 +259,7 @@ A ZIP archive with all entries stored (no compression) and 50 entries named `Pro
 | 12 | 2 | bank index, unsigned 16-bit little-endian |
 | 14 | 2 | program index 0..49, unsigned 16-bit little-endian |
 | 16 | 4 | not initialised by the original software; ignore |
-| 20 | 4 | program format version, unsigned 32-bit little-endian, 3 |
+| 20 | 4 | program format version, unsigned 32-bit little-endian: 3 in the factory banks, 2 or 4 in some artist banks. Versions 2, 3 and 4 have the same layout and are accepted without a warning; other values load with a warning |
 | 24 | 175 | program payload |
 | 199 | 2 | CRC-16 (7.4), little-endian, over bytes 0..198 |
 
@@ -281,6 +281,7 @@ Field keys, in record order: `noise_filter_type` (2/3), `noise_filter_freq` (5/6
 
 Import rules:
 
+- Some fields are read by the original with the unused bits in front of them included (Filter Type, Mode, Dist Type, Punch). Those bits are zero in every known program; Syd Drums reads the documented width only.
 - Stored values map one to one onto the channel parameters of section 3, with two exceptions: `tone_wave` holds the wave code, which maps to the host list index through D1 (codes 19 and 20 are the two extra waves), and `echo_bpm` of channel 1 becomes the global Echo Tempo; `echo_bpm` of channels 2..6 is ignored, as on the original.
 - Export to `.nd2p` writes the global Echo Tempo into `echo_bpm` of all six channels.
 - Values above a parameter's range are clamped and reported (none occur in the 200 factory programs).

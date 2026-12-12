@@ -6,7 +6,13 @@ Syd Drums is an independent project. Its sound engine is modelled on the behavio
 
 ## Status
 
-Early planning. Nothing to build yet.
+In development. Only the sound engine core and a command-line renderer exist so far; there is no plugin yet.
+
+```
+cmake -S . -B build
+cmake --build build -j 6
+./build/syd_tests
+```
 
 ## License
 
