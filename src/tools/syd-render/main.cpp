@@ -13,9 +13,11 @@
 //   --dump-state       print the derived control words of every channel after loading
 //   --dump-tables      print the generated lookup tables and exit
 //
-// Keys for --set and --at: master_level, and per channel c<1..6>_<key> with the keys of
-// docs/spec/parameters.md 5.2 (c1_eq_gain, c3_dist_amount, ...), plus c<n>_mute, c<n>_solo and
-// c<n>_output (0 = MAIN, 1..6) and bus<1..6>_enabled. tone_wave takes the host list index.
+// Keys for --set and --at: the globals master_level, noise_independent, echo_sync, echo_tempo,
+// echo_division, host_bpm (0 = no host tempo) and midi_channel, and per channel c<1..6>_<key> with
+// the keys of docs/spec/parameters.md 5.2 (c1_eq_gain, c3_dist_amount, ...), plus c<n>_mute,
+// c<n>_solo, c<n>_output (0 = MAIN, 1..6), c<n>_velocity_curve, c<n>_midi_note and
+// bus<1..6>_enabled. tone_wave takes the host list index. Hits use MIDI velocity 1..127.
 //
 // --inject format: little-endian, per frame six records (channels 1..6) of 16 bytes:
 //   int64 tone accumulator, int16 noise tap word, int16 noise shift (0..16), int16 click word,
@@ -96,14 +98,32 @@ bool splitKeyValue(const std::string& s, std::string& key, int& value)
     return end && *end == 0 && eq + 1 < s.size();
 }
 
+bool applyChannelSetting(Engine& e, const std::string& key, int value);
+
 // Applies one KEY=VALUE setting; returns false for an unknown key.
 bool applySetting(Engine& e, const std::string& key, int value)
 {
     if (key == "master_level")
-    {
         e.setMasterLevel(value);
-        return true;
-    }
+    else if (key == "noise_independent")
+        e.setIndependentNoise(value != 0);
+    else if (key == "echo_sync")
+        e.setEchoSync(value != 0);
+    else if (key == "echo_tempo")
+        e.setEchoTempo(value);
+    else if (key == "echo_division")
+        e.setEchoDivision(value);
+    else if (key == "host_bpm")
+        e.setHostTempo(value, value > 0);
+    else if (key == "midi_channel")
+        e.setMidiChannel(value);
+    else
+        return applyChannelSetting(e, key, value);
+    return true;
+}
+
+bool applyChannelSetting(Engine& e, const std::string& key, int value)
+{
     int n = 0;
     if (std::sscanf(key.c_str(), "bus%d_enabled", &n) == 1 && n >= 1 && n <= 6)
     {
@@ -120,6 +140,10 @@ bool applySetting(Engine& e, const std::string& key, int value)
             e.setSolo(ch, value != 0);
         else if (k == "output")
             e.setOutput(ch, value);
+        else if (k == "velocity_curve")
+            e.setVelocityCurve(ch, value);
+        else if (k == "midi_note")
+            e.setMidiNote(ch, value);
         else if (auto p = paramByKey(k))
             e.setParam(ch, *p, value);
         else
@@ -310,6 +334,7 @@ int main(int argc, char** argv)
             for (auto& w : pr.warnings)
                 std::fprintf(stderr, "warning: %s\n", w.c_str());
         engine.setProgram(pr.program);
+        engine.setEchoTempo(pr.program.echoTempo()); // a kit's echo tempo is channel 1's (decision 17)
     }
 
     for (auto& [k, v] : settings)
@@ -355,7 +380,11 @@ int main(int argc, char** argv)
         frames = std::lround((seconds < 0 ? 3.5 : seconds) * kFs);
 
     if (!hits.empty())
-        std::fprintf(stderr, "note: the voices are not built yet, so hits make no sound (%zu given)\n", hits.size());
+        std::fprintf(stderr, "note: the tone models are not built yet, so hits play noise and click only\n");
+    // Hits start before engine frame ceil(t * Fs) (voice.md 4); in reference mode the voice then
+    // waits for the next 16-frame start boundary.
+    std::stable_sort(hits.begin(), hits.end(), [](const Hit& a, const Hit& b) { return a.t < b.t; });
+    size_t nextHit = 0;
     if (outPath.empty() && taps.empty() && busPrefix.empty())
     {
         if (wantState)
@@ -381,6 +410,11 @@ int main(int argc, char** argv)
         {
             applySetting(engine, changes[nextChange].key, changes[nextChange].value);
             ++nextChange;
+        }
+        while (nextHit < hits.size() && long(std::ceil(hits[nextHit].t * kFs)) <= f)
+        {
+            engine.noteOn(hits[nextHit].ch - 1, hits[nextHit].vel);
+            ++nextHit;
         }
         const TailInput* inj = nullptr;
         if (!inject.empty() && size_t(f + 1) * kInjectFrame <= inject.size())
