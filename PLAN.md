@@ -1,0 +1,160 @@
+# Plan: Syd Drums
+
+A six-channel drum synthesizer plugin by Lloyd Stellar that reproduces the sound engine of the Nord Drum 2, with a new interface built for electro and techno in Ableton Live.
+
+Updated 12 December 2026. Decisions are logged in [docs/decisions.md](docs/decisions.md); this plan builds on them.
+
+## Decisions in short
+
+- **Name**: Syd Drums, maker Lloyd Stellar. No "Nord" in the name, UI or visual design (decision 1).
+- **Two repositories**: `syd-drums-research` (private forever: firmware, decompiled code, analysis) and `syd-drums` (this one: own code, spec, tests; public at release) (decision 1).
+- **Clean room**: the plugin is written from a functional spec, never by translating decompiled code. No tables copied from the firmware (decision 2).
+- **Reference**: an emulator that runs the original firmware, kept in the research repository and never shipped. The hardware is broken, so all tests run on a laptop (decision 3).
+- **Triggering**: from the DAW over MIDI, no built-in sequencer. Channels 1 to 6 on C1 to F1 (notes 36 to 41) (decision 4).
+- **Interface**: designed with Impeccable after the parameter list is final. Every sound parameter has its own visible control: no shift keys, no menus (decision 5).
+- **Update check**: lloydstellar/update-check, id `syd-drums` (decision 6).
+- **Framework and license**: JUCE 9 and CMake, AGPLv3 (decisions 6 and 7).
+- **Formats**: VST3, AU (macOS), LV2 (Linux), Standalone. No CLAP for now: Ableton Live 12.4 doesn't load it.
+- **Quirks**: plain bugs of the original are fixed, deliberate character is kept (decision 8).
+- **Brand**: logo and red `#B9031A` from Erik's logo, a clear typeface of our own choice for the interface (decision 9).
+
+## Where we stand
+
+The research is done. Summary, with the details in the research repository (`work/notes/`):
+
+- **Hardware**: one Microchip dsPIC33E (512 KB flash) at 78 MIPS renders everything: six channels, no separate DSP. Audio goes over I2S to a codec at **38,085.9375 Hz** (78 MHz / 2048), no oversampling.
+- **Arithmetic**: 16-bit fixed point with 40-bit saturating accumulators and convergent rounding. Clipping is the accumulator's saturation at full scale; there is no dither.
+- **Signal flow per channel**: noise source → noise VCA → state-variable noise filter; tone model; tone + noise → distortion → click added → EQ → level and pan → stereo sum ×8 → clip.
+- **Engine parts**, each described exactly and checked bit for bit against the original code running in an emulator:
+  - Noise: one LCG feeding two noise streams shared by the six channels; a Chamberlin state-variable filter with seven types, cutoff 50 Hz to 17.1 kHz, Q 0.5 to 4.6.
+  - Noise envelope: attack 0.12 ms to 2 s, decay 2 ms to 8 s (E, L, G), three LFO modes at 15 to 200 Hz, nine clap modes, the low-velocity decay (Dec Lo).
+  - Tone: 38 waves on 13 models. A1 to A6 (table sine and corrected naive waveforms with a four-pole timbre lowpass), t1 (two pitch-dropping sines), r1/r2 (ten ring-modulated partials), F1 to F6 (three-operator FM and detuned two-operator stacks), C1 to C3 (six-square metallic bank with resonator, and an FM cymbal), H1 to H7, P1 to P4 and d1 to d9 (a bank of up to 16 sine partials with per-wave mode data).
+  - Click: 36 types built from a noise burst, a fixed-length pulse and a gliding sine pair, through a one-pole filter.
+  - Distortion (asymmetric waveshaper, sample-and-hold, ring modulation), EQ (flat gain plus band-pass), square-law level, mix and pan.
+  - Echo: no delay line. It re-triggers the whole voice at lower velocity on a tempo grid, with a feedback curve or a fixed number of repeats.
+  - Voice start: never resets a sounding voice; envelopes continue from their level and sine models keep their phase.
+- **Bank format**: `.nd2_bank` is a ZIP of 50 programs; each program is six 28-byte channel records with 35 bit fields and CRC-16 checks. The SysEx protocol is decoded too.
+- **Emulators**: four partial emulators exist in the research repository. The most complete one decodes raw instruction words and runs the parameter handlers, voice start and the full render chain, at about one minute per second of audio.
+
+Remaining uncertainty: two instruction details not verified on hardware (multiply-to-accumulator shift and divide rounding, at most 1 LSB of a 16-bit word), the random amplitude variation of some models (depends on a shared random generator), and the analog output stage after the codec, which isn't in the firmware.
+
+## Architecture
+
+```
+MIDI ──► Voice manager ──► 6 channels at 38,085.9375 Hz, fixed point ──► Mix/pan ──► Resampler ──► host
+(note map,  (velocity,      (noise + filter + envelope, tone model,       (stereo sum,  (to 44.1/48/
+ learn,      echo events,    distortion, click, EQ)                         multi-out)    96 kHz)
+ chromatic)  mute groups)
+```
+
+- `src/core/`: platform-independent engine without JUCE: the channel modules, the voice manager, the echo scheduler, the resampler and the bank/SysEx parser. Runs at the original rate in integer arithmetic, so it can match the original sample for sample.
+- `src/plugin/`: the JUCE wrapper: parameters, state, presets, editor, update check.
+- `src/tools/`: `syd-render` (program + MIDI file → WAV, used for tests and for comparison with the reference) and `syd-ui-snapshot` (editor to PNG without a window, as in Thrift Store FM).
+- `tests/`: unit tests of the core (tuning, module responses, bank parsing, preset round trips) and golden renders produced by Syd Drums itself.
+
+The comparison with the original firmware lives in the research repository: its scripts run `syd-render` and the reference emulator on the same input and compare the output. No reference audio from the original ever goes into this repository.
+
+## Phases
+
+Work goes phase by phase, with at most one or two agents at a time.
+
+### Phase 1: functional spec (clean side)
+
+- Gather the clean descriptions ("Part B") of every research note into `docs/spec/`, rewritten in our own words: one file per module (noise and filter, envelopes, each tone model family, click, distortion, mix/EQ/level/pan, echo, voice start and velocity, parameters and their ranges).
+- The spec describes behaviour, including the arithmetic that matters for an exact match (word sizes, rounding, saturation, update rates), but no code and no firmware addresses.
+- Tables become formulas with a stated maximum error, or a generator script with its fitted constants. Per-wave mode data (frequency ratios, strike amplitudes, decays) is described as the physical model's parameters.
+- Parameter inventory: the full list of channel and global parameters with ranges, steps, display units and defaults. This list is also the input for phase 5.
+- Review step: check every spec file for transliterated code and copied tables before implementation starts.
+
+### Phase 2: reference emulator (research repository)
+
+- Merge the four emulators into one, starting from the raw-word decoder.
+- Port it to C++ for speed. Target: at least 10 times faster than now, so a full corpus renders in minutes.
+- Our own bootloader stub (reset vector, interrupt table, startup), the initial RAM image, program loading into the chip's program memory, MIDI input through the serial port, and audio capture from the audio output buffer. The hardware details the firmware expects are documented in the research repository.
+- Command-line tool: `nd2ref render --program x.nd2p --midi hits.mid --out ref.wav`.
+- Test corpus: each module swept across its parameters, all 200 factory programs with a standard set of hits (velocity steps, retriggers, echo, mute groups), and random patches. Rendered once, stored in the research repository.
+
+### Phase 3: DSP core
+
+Built module by module from the spec, each one compared against the reference before the next starts:
+
+1. Output stage, level, pan, mix, EQ, distortion (simple, and they frame everything else).
+2. Noise source, noise filter, noise envelope (including LFO and clap modes, Dec Lo).
+3. Voice start, velocity, click, echo scheduler, mute groups.
+4. Tone models: A1 first (the simplest), then the partial bank (21 waves at once), then A2 to A6, FM and cymbals, t1, r1/r2.
+5. Resampler from 38,085.9375 Hz to the host rate. Latency stays fixed and is reported to the host.
+
+Targets: every module matches the reference bit for bit on the corpus (where the original uses its shared random generator, the statistics match instead). A full program render nulls against the reference except for those random parts.
+
+Behaviour that differs on purpose (decision 8): sample-accurate note starts, simultaneous notes start together, echo repeats exactly on the tempo grid, level smoothing that reaches its target, and an option for independent noise per channel.
+
+### Phase 4: plugin shell
+
+- JUCE 9 + CMake, VST3, AU, LV2 and Standalone, on the same layout as Thrift Store FM.
+- **Host parameters**: fixed IDs that never change, with spare ranges per channel. Names like `1 Tone Pitch` (not `C1`, which is a note name in Live). The same order in every channel, with an 8-control quick page first. Wave, filter type and other switches are automatable.
+- **Hit-shaping parameters** (pitch, decays, envelope depths) are read at note start, the rest is smoothed. Stepped automation in Live then works as a per-hit change.
+- **Proper begin/end edit messages** on every control, so Live records automation on first touch. Presets load as one state change with a single host refresh, not 220 parameter changes.
+- **MIDI**: note map and learn per channel, velocity curves (the original's linear and five pad curves), chromatic mode per channel, optional poly aftertouch as a modulation source.
+- **Two modes**: Kit (six channels in one instance) and Single channel (one instance per Drum Rack pad, so Push, choke groups and per-pad tracks work the normal Live way).
+- **Outputs**: stereo main plus optional six stereo channel outputs.
+- **Presets**: kit presets and channel presets, a USER bank as JSON in the user's data folder (as in Thrift Store FM), next/previous buttons, INIT.
+- **Import**: `.nd2_bank` and `.nd2p` files and Nord Drum 2 SysEx dumps, so owners can load their own banks.
+- **Update check**: as in decision 6.
+- **Ableton extras**: a ready-made Instrument Rack with the panel set up and 16 macros, and a six-pad Drum Rack. Live shows nothing for plugins with more than 64 parameters until they are configured, so these presets matter.
+- Repository `CLAUDE.md` and `docs/BUILD_WINDOWS.md` with `scripts/build-windows.ps1`, so the Claude on Erik's Windows PC can build and install.
+
+### Phase 5: interface
+
+Following decision 5:
+
+1. Parameter inventory from phase 1, grouped per channel (Tone, Noise, Click, effects, mix) plus global controls.
+2. Several design directions made with Impeccable, published on one web page for side-by-side comparison. Input: the logo, the red `#B9031A`, the research in `docs/research/ui-and-daw-research.md`, and the two-view idea: a Kit view (six channel columns with quick controls, mute/solo, hit light, note name, meter) and a Channel view (all controls of one channel at once, with live envelope drawings and pitch shown as Hz plus note name).
+3. Erik picks a direction; the choice goes into `docs/decisions.md` and a `DESIGN.md`.
+4. Build it in JUCE: resizable, HiDPI, drawn at a fixed design size and scaled. The update notice and the "Check for updates" menu item get their place.
+
+### Phase 6: sounds
+
+- Our own kits for electro and techno, made in Syd Drums and checked by rendering. No Clavia factory presets are shipped (decision 1); owners import their own banks.
+- A small set of starting points per channel type (kick, snare, clap, hats, toms, percussion), so the Channel presets are useful from day one.
+
+### Phase 7: validation
+
+- Comparison scripts in the research repository on every change to the core: module corpus and factory program renders.
+- `pluginval --strictness-level 10` with `LLOYDSTELLAR_NO_UPDATE_CHECK=1` (Linux here, macOS in the workflow), `auval` on macOS.
+- CPU check: six channels with the heaviest models (partial bank, FM) at 48 and 96 kHz.
+- Listening checks against old recordings of Erik's unit, if any turn up. If the unit gets repaired: measure the analog output stage and add it as a final filter.
+
+### Phase 8: manual and website
+
+- English manual in `docs/manual/`, built to HTML and PDF the same way as Thrift Store FM, with screenshots from `syd-ui-snapshot` and figures from real renders.
+- Page `lloydstellar.nl/syd-drums.html`.
+
+### Phase 9: release
+
+- Audit the full git history of this repository for anything from the research side.
+- Packages: Linux (`scripts/package-linux.sh`), macOS and Windows (manual workflows or Erik's PC), each with the plugin, `INSTALL.txt`, `LICENSE.txt`, `THIRD-PARTY-NOTICES.txt` and the manual.
+- Make the repository public, put the packages online, then raise `syd-drums` in `updates.json`.
+
+### Later (1.x)
+
+- Randomize per channel and per section, with locks.
+- Per-hit random variation of pitch, decay and noise colour (Live can only vary velocity).
+- Eight internal macros and an A/B kit morph, built as modulation so they don't clutter Live's parameter list.
+- Undo/redo and A/B compare.
+- Drag a rendered hit or pattern out to the DAW as audio.
+
+## Open questions for Erik
+
+1. **Bend limit**: on the FM and partial-bank waves the original never limits upward bends (it reads the limit from empty flash). That changes how those sounds behave, so I'd keep it. Agreed?
+2. **Random variation per hit**: the partial bank, r1/r2 and some FM waves vary their partial levels randomly on every hit. I'd keep that (it's part of the sound), with our own random generator. Agreed?
+3. **Two hidden waves**: wave codes 19 and 20 are complete waves the original's panel skips. Offer them as two extra waves?
+4. **Old material**: do you have `.nd2_bank` backups or recordings of your own unit? Banks are good test material, recordings help with the analog output stage.
+5. **Factory presets**: decision 1 says we don't ship them. Thrift Store FM does ship its ROM presets (the way Dexed does with DX7 presets). If you want the same here, it's a separate decision.
+
+## Risks
+
+- **Instruction details**: the multiply-to-accumulator shift and divide rounding are taken from Microchip's manual, not measured. The effect is at most 1 LSB of a 16-bit word.
+- **Analog output stage**: not in the firmware and not measurable without the hardware. The digital output will match; the colour of the codec and output circuit is unknown.
+- **Clean-room boundary**: the more exact the spec, the closer it comes to the original code. The review step in phase 1 and keeping all research material out of this repository are the safeguards.
+- **Emulator speed**: the corpus needs a fast reference. If the C++ port is slow to get right, the per-module comparisons in the research repository still work with the Python emulators.
+- **Mac without signing**: without an Apple Developer account macOS blocks the plugin until the user allows it. That goes into the installation instructions.

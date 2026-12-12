@@ -67,3 +67,29 @@ What this means for Syd Drums:
 ## 7. License: AGPLv3 (2026-12-12)
 
 Syd Drums is licensed under the GNU Affero General Public License v3.0, the same as Thrift Store FM. It fits JUCE's free open-source license (AGPLv3), and update-check is MIT, which is compatible. Any third-party code added later must be AGPLv3-compatible.
+
+## 8. Known quirks of the original: fix, don't copy (2026-12-12)
+
+Where the original engine has a plain bug, Syd Drums fixes it instead of reproducing it. The first one: the original's level smoothing rounds down, so after a program change a rising level settles slightly short of its target. Very low channel levels come out silent and low levels a couple of dB too quiet. Syd Drums' level smoothing reaches the exact target.
+
+Deliberate character (saturation, the distortion curves, the echo that re-triggers the voice) is reproduced as is. Each quirk found later gets an entry here with the choice made.
+
+Timing quirks, all fixed (2026-12-12). They come from the original hardware's limits, not from its sound design:
+
+- **Note starts**: the original starts voices on a 2380 Hz grid, up to 0.4 ms late. Syd Drums starts them sample-accurately at the MIDI event's position in the buffer.
+- **Simultaneous notes**: the original handles one MIDI event per 0.8 ms, so six hits at once spread over about 5 ms. Syd Drums starts them together.
+- **Echo timing**: the original quantizes repeats to a 750 Hz clock, spaces simultaneous repeats 2.5 ms apart and drifts slightly. Syd Drums places every repeat exactly on the tempo grid. The echo's character (re-triggering the voice, the feedback curve, fixed repeat counts) stays the same.
+
+Kept as in the original, with an option (2026-12-12):
+
+- **Shared noise streams**: the original has two noise streams for six channels (channels 1, 3, 5 share one, channels 2, 4, 6 the other). Layered noise on channels of the same group adds up correlated (+6 dB instead of +3 dB) and stays mono when panned apart. Syd Drums reproduces this by default. A global option "Independent noise per channel" gives each channel its own stream for a wider stereo image.
+
+## 9. Brand: logo and colours (2026-12-12)
+
+Erik made the logo: [assets/brand/syd-drums-logo.png](../assets/brand/syd-drums-logo.png) (4178 x 896, white lowercase "syd drums" with the line "lloyd stellar percussion plugin" on red).
+
+- **Background red**: `#B9031A`, measured from the logo. This is the reference red for the plugin interface, the manual and the website page.
+- **Foreground**: white (`#FFFFFF`).
+- The logo is the input for the Impeccable design step (decision 5): every design direction uses this red and the logo, and the manual and other documents follow the same colours.
+- **Interface typeface**: free choice, not tied to the logo's typeface. Pick a clear, highly legible face that reads well at small sizes on a plugin panel.
+- The interface is designed from scratch as a modern VST3/AU plugin and looks nothing like the hardware's panel.
