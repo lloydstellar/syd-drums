@@ -42,7 +42,7 @@ public:
     {
         return ch >= 0 && ch < 6 && juce::Time::getMillisecondCounterHiRes() < hitFlashUntil[size_t(ch)];
     }
-    // a channel's tag: MUTED, SOLO, SOLO OFF (silenced by another channel's solo) or empty
+    // a channel's tag: MUTED, SOLO, SILENT (silenced by another channel's solo) or empty
     juce::String tag(int ch) const;
     juce::RangedAudioParameter* lastTouched = nullptr;
     int lastChannel = -1, lastTarget = -1;
@@ -155,6 +155,9 @@ public:
     static constexpr int kLabelGap = 4;
     // type scale: 12 / 14 in the dense TONE and NOISE rows, 14 / 16 where there is room
     float labelSize = 12.0f, valueSize = 14.0f;
+    // the unit of the value ("Hz", "ms") always at a smaller size on the same baseline, so a narrow
+    // column keeps it (the KIT pitch knobs)
+    bool compactUnit = false;
     void setLarge()
     {
         labelSize = 14.0f;
@@ -248,7 +251,7 @@ protected:
     juce::Rectangle<int> valueArea() const override { return {}; } // the level number next to it takes typing
 };
 
-// A small tag in the sketch's style: filled white (MUTED, SOLO) or outlined (SOLO OFF).
+// A small tag in the sketch's style: filled white (MUTED, SOLO) or outlined (SILENT).
 float tagWidth(const juce::String& text);
 void drawTag(juce::Graphics& g, juce::Rectangle<float> r, const juce::String& text, juce::Colour ground, bool filled);
 

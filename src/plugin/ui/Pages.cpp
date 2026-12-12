@@ -545,6 +545,7 @@ KitColumn::KitColumn(Context& ctx, Actions& actions, int ch)
     {
         auto k = std::make_unique<Knob>(ctx, ch, int(q.p), 60.0f);
         k->setLarge();
+        k->compactUnit = q.p == P::TonePitch;
         k->label = q.label;
         k->bipolar = q.bipolar;
         addAndMakeVisible(*k);
@@ -593,15 +594,17 @@ void KitColumn::paint(juce::Graphics& g)
     const auto note = uitext::noteName(ctx_.proc.setup(PP::kMidiNote, ch_));
     const auto noteFont = label(20.0f, false, 0.08f);
     const float noteW = textWidth(noteFont, note) + 2.0f;
-    const auto codeFont = display(17.0f);
-    const float codeW = textWidth(codeFont, code) + 8.0f;
-    g.setColour(colour::white);
-    drawText(g, code, { 14.0f, 111.0f, codeW, 22.0f }, codeFont);
-    drawText(g, name, { 14.0f + codeW, 110.0f, float(getWidth()) - 28.0f - noteW - 6.0f - codeW, 22.0f }, label(18.0f, true, 0.06f));
+    // wave read-out one step smaller in pale red, the note in white with a clear gap before it
+    const auto codeFont = display(14.0f);
+    const float codeW = textWidth(codeFont, code) + 6.0f;
     g.setColour(colour::pale);
+    drawText(g, code, { 14.0f, 112.0f, codeW, 22.0f }, codeFont);
+    drawText(g, name, { 14.0f + codeW, 111.0f, float(getWidth()) - 28.0f - noteW - 14.0f - codeW, 22.0f }, label(16.0f, true, 0.05f));
+    g.setColour(colour::white);
     drawText(g, note, { float(getWidth()) - 14.0f - noteW, 110.0f, noteW, 22.0f }, noteFont, juce::Justification::centredRight);
     if (const auto tag = ctx_.tag(ch_); tag.isNotEmpty())
-        drawTag(g, { float(solo_.getRight() + 6), 141.0f, tagWidth(tag), 18.0f }, tag, muted ? colour::deep : colour::red, tag != "SOLO OFF");
+        drawTag(g, { float(solo_.getRight() + 6), 141.0f, juce::jmin(tagWidth(tag), float(group_.getX() - solo_.getRight() - 14)), 18.0f }, tag,
+                muted ? colour::deep : colour::red, tag != "SILENT");
 }
 
 void KitColumn::mouseUp(const juce::MouseEvent& e)
@@ -989,7 +992,7 @@ void ChannelPage::paint(juce::Graphics& g)
         drawNumeral(g, juce::String(ch_ + 1), 24.0f, 124.0f, 120.0f, muted ? colour::mutedNumeral : colour::white);
         if (const auto tag = ctx_.tag(ch_); tag.isNotEmpty())
             drawTag(g, { float(solo_->getRight() + 6), float(solo_->getY() + 1), tagWidth(tag), 18.0f }, tag,
-                    muted ? colour::deep : colour::red, tag != "SOLO OFF");
+                    muted ? colour::deep : colour::red, tag != "SILENT");
     }
     else
     {

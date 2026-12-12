@@ -83,7 +83,7 @@ juce::String Context::tag(int ch) const
         return "MUTED";
     if (value(ch, syd::host::kSolo) != 0)
         return "SOLO";
-    return muted(ch) ? "SOLO OFF" : juce::String();
+    return muted(ch) ? "SILENT" : juce::String();
 }
 
 juce::Colour Context::ground(int ch) const { return muted(ch) ? colour::deep : colour::red; }
@@ -491,10 +491,36 @@ void Knob::paint(juce::Graphics& g)
     g.setColour(ink(hover_ ? colour::white : colour::pale));
     drawText(g, currentLabel(), { 0.0f, y, w, labelSize + 3.0f }, ui::label(labelSize), juce::Justification::centred);
     g.setColour(ink(colour::white));
-    auto text = valueText();
-    if (text.endsWith(" Hz") && textWidth(ui::label(valueSize), text) > w)
-        text = text.dropLastCharacters(3); // "C#2+50c 142.7" in a narrow column
-    drawText(g, text, { 0.0f, y + labelSize + 5.0f, w, valueSize + 4.0f }, ui::label(valueSize), juce::Justification::centred);
+    const auto text = valueText();
+    const juce::Rectangle<float> va { 0.0f, y + labelSize + 5.0f, w, valueSize + 4.0f };
+    juce::String main = text, unit;
+    if (compactUnit)
+        if (const int split = text.lastIndexOfChar(' '); split > 0 && text.substring(split + 1).containsOnly("kHzmsdB"))
+        {
+            main = text.substring(0, split);
+            unit = text.substring(split + 1);
+        }
+    if (unit.isEmpty())
+    {
+        drawText(g, text, va, ui::label(valueSize), juce::Justification::centred);
+        return;
+    }
+    // number at full size, unit at 75 % on the same baseline; the pair steps down a size, then
+    // narrows, when the column is too narrow, so the unit is always there
+    float size = valueSize;
+    auto width = [&](float s) { return textWidth(ui::label(s), main) + 3.0f + textWidth(ui::label(s * 0.75f), unit); };
+    while (size > valueSize - 2.0f && width(size) > w)
+        size -= 0.5f;
+    const float squeeze = juce::jlimit(0.75f, 1.0f, (w - 2.0f) / width(size));
+    const auto mainFont = ui::label(size).withHorizontalScale(squeeze), unitFont = ui::label(size * 0.75f).withHorizontalScale(squeeze);
+    const float mainW = width(size) * squeeze - textWidth(unitFont, unit) - 3.0f * squeeze;
+    const float total = mainW + 3.0f * squeeze + textWidth(unitFont, unit);
+    const float x0 = juce::jmax(0.0f, (w - total) * 0.5f);
+    const float baseline = va.getBottom() - 4.0f;
+    g.setFont(mainFont);
+    g.drawSingleLineText(main, juce::roundToInt(x0), juce::roundToInt(baseline));
+    g.setFont(unitFont);
+    g.drawSingleLineText(unit, juce::roundToInt(x0 + mainW + 3.0f * squeeze), juce::roundToInt(baseline));
 }
 
 //==============================================================================
