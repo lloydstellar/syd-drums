@@ -205,3 +205,15 @@ The five open questions of the parameter inventory (`docs/spec/parameters.md`), 
 - **No reception of the original's MIDI CC messages** in version 1. Live's own mapping and automation cover it. The CC numbers stay in the spec for a possible later option.
 - **Master Level defaults to 127** (0 dB), the same as the original at full master, so factory kits keep their level.
 - **An output selector per channel**: MAIN or OUT 1 to 6, default MAIN. A channel sent to its own output leaves the main mix, the way most drum plugins work in Live. Several channels may share an output. The setting is saved with the plugin state, not in kit presets, and is not automatable. Master applies to every output, and each output clips on its own.
+
+## 18. Interface look: Club flyer (2026-12-12)
+
+Erik picked the "Club flyer" direction from the Impeccable decision page, over "Machine labels" (light grey with red ID plates) and the usual dark grey plugin look.
+
+- The whole window is one flat red sheet in the brand red `#B9031A` with white type, set on a strict column grid like a techno night flyer. Pale red `#F6C7CD` for secondary labels, deep red `#8E0214` for muted columns, near-black only for the status strip (hit lights and meters), yellow only for clipping.
+- Michroma for the channel numerals, the preset name and the read-out; Barlow Condensed Medium in capitals for labels and values (decision 9).
+- Knobs are thin white arcs, flat, no 3D or shadows; 1 px white lines divide the columns.
+- The KIT page leads, because balancing the kit is the main task. Six columns, each headed by a huge channel numeral, with name, note, mute and solo, the eight quick knobs and level with pan. A muted column turns deep red.
+- Each channel page keeps the same strip and header and shows all controls in signal-flow order: TONE (with the wave name in full and labels that follow the wave), MIX, NOISE, then CLICK, DIST, EQ, ECHO and OUTPUT, with drawings of the tone and noise envelopes.
+- Known risk, to check in the JUCE build at laptop size: small white values on full red can tire the eyes in long sessions.
+- Sketches: `.impeccable/mocks/decision/model-pick.html` (KIT page) and `.impeccable/mocks/channel-page.html`. Product facts for the design process: `PRODUCT.md`; the direction contract: `.impeccable/surfaces/`.

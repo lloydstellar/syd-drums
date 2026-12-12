@@ -115,7 +115,8 @@ void ToneChannel::set(const ToneSettings& n, int touched)
     {
         if (n.spectra != old.spectra || (touched & kSpectra))
             setChainWords();
-        if (n.bend != old.bend || (touched & kTouchBend))
+        // C3's bend limit depends on the pitch: the Pitch handler re-applies it too
+        if (n.bend != old.bend || (touched & kTouchBend) || (n.code == 34 && (n.pitch != old.pitch || (touched & kPitch))))
             setBendWords();
     }
     kTime_ = ToneTables::get().bendCoef[size_t(n.bendTime)];
@@ -215,7 +216,7 @@ void ToneChannel::setBendWords()
         b = pfMul(b, { 0, 528 });
     if (s_.code == 34)
     {
-        const int32_t lim = T.c3Limit[size_t(pitchIndex())];
+        const int32_t lim = T.c3Limit[size_t(s_.pitch)]; // the Pitch parameter, without the chromatic offset
         if (lim >= 0 && sat40(W(lim) - shc(W(b.m), b.e)) < 0)
             b = { 0, lim };
     }
@@ -438,7 +439,7 @@ void ToneChannel::tickF256()
     case ToneModel::Ring:
     {
         Ring& r = rg;
-        if (r.n >= 16)
+        if (r.n >= 16 || r.lp[0] >= 16384) // the first lowpass state is checked too
             break;
         for (const auto& a : r.A)
             if (a.hi() >= 16384)

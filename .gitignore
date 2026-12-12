@@ -14,3 +14,8 @@ out/
 # OS
 .DS_Store
 Thumbs.db
+
+# Impeccable working files
+.impeccable/questions/
+.impeccable/review/
+.impeccable/shots/

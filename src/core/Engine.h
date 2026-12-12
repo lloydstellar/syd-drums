@@ -1,10 +1,10 @@
 // The six-channel engine at the native rate (docs/spec/README.md, "Render order per frame").
 //
-// Built so far (PLAN phase 3, steps 1 to 3): the channel tail (mix words, distortion, click
+// Contents (PLAN phase 3, steps 1 to 4): the channel tail (mix words, distortion, click
 // insertion, EQ), level/pan/master with smoothing, the output sum with clipping and the multi-out
 // routing; the noise generator, noise envelope, VCA and noise filter; the click generator; voice
 // start with velocity curves, the note map and chromatic mode; the echo scheduler and the mute
-// group; the tone models (Tone.h).
+// group; the tone models of all 40 waves (Tone.h).
 //
 // The public contract for the plugin shell is listed in API.md next to this file.
 #pragma once
