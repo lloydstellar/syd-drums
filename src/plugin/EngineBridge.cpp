@@ -244,6 +244,8 @@ void EngineBridge::noteOnNote(int midiNote, int velocity, int midiChannel)
 
 void EngineBridge::renderFrame(FrameOutput& out) { engine_->renderFrame(out); }
 
+void EngineBridge::renderFrame(FrameOutput& out, FrameTaps& taps) { engine_->renderFrame(out, nullptr, &taps); }
+
 uint32_t EngineBridge::hitCount(int ch) const
 {
     if (!validChannel(ch))

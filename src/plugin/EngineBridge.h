@@ -57,6 +57,7 @@ public:
     void noteOnNote(int midiNote, int velocity, int midiChannel);
 
     void renderFrame(FrameOutput& out);
+    void renderFrame(FrameOutput& out, FrameTaps& taps); // also the per-channel taps, for the meters
     uint32_t hitCount(int ch) const;
 
     // Names of the engine functions this bridge still stands in for.

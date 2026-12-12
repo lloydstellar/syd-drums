@@ -87,7 +87,9 @@ public:
     // the same engine frame, never half of them. Syd Drums Single takes channel 1 of the kit.
     void loadKit(const Kit& kit);
     // One channel's sound (a channel preset), also one state change. The kit name stays.
-    void loadChannel(int ch, const syd::ChannelParams& sound, int velocityCurve);
+    // asPreset: in Syd Drums Single a channel preset is the preset (the reference for the
+    // "changed" mark); a randomizer step or a paste is not.
+    void loadChannel(int ch, const syd::ChannelParams& sound, int velocityCurve, bool asPreset = true);
     Kit currentKit() const;
     juce::String kitName() const;
 
@@ -111,6 +113,57 @@ public:
     int learnChannel() const { return learnChannel_.load(); }
 
     uint32_t hitCount(int ch) const { return hits_[size_t(juce::jlimit(0, syd::kNumChannels - 1, ch))].load(); }
+
+    // Audition (decision 14): plays the channel at a medium velocity at the start of the next
+    // audio block. Any thread.
+    void audition(int ch);
+
+    // Meters for the editor: the peak since the last call, as a fraction of full scale. A
+    // channel's peak is taken after its EQ, before Level, Pan and Mute. takeClip is true when any
+    // output reached full scale since the last call.
+    float takeChannelPeak(int ch);
+    float takeMainPeak();
+    bool takeClip();
+
+    // Undo and redo (decision 14) for edits, preset loads and randomizer steps. A snapshot holds
+    // every host parameter, the velocity curves and the kit name. Message thread.
+    struct Snapshot
+    {
+        std::vector<int> values;
+        std::array<int, syd::kNumChannels> velocityCurve {};
+        juce::String kitName;
+        bool operator==(const Snapshot&) const = default;
+    };
+    Snapshot snapshot() const;
+    void restore(const Snapshot& s); // one state change
+    void beginEdit();                // before a control changes a value (calls may nest)
+    void endEdit();                  // after it: one undo step if anything changed
+    template <class Fn>
+    void undoable(Fn&& change) // a preset load, randomizer step or paste as one undo step
+    {
+        beginEdit();
+        change();
+        endEdit();
+    }
+    bool canUndo() const { return !undo_.empty(); }
+    bool canRedo() const { return !redo_.empty(); }
+    void undo();
+    void redo();
+
+    // Where the current kit came from, for the preset browser: bank 0.. are the built-in kit
+    // banks, kUserBank the USER bank, kChannelPresets a channel preset (Syd Drums Single).
+    // bank -1: no preset (INIT, an import, a restored state without one).
+    static constexpr int kUserBank = 100, kChannelPresets = 200;
+    int editorPage = 0; // the page the editor showed last (0 = KIT); message thread
+    struct PresetRef
+    {
+        int bank = -1, index = -1;
+    };
+    PresetRef presetRef() const { return presetRef_; }
+    void setPresetRef(PresetRef r) { presetRef_ = r; }
+    // The kit as it was loaded or restored, the reference for the "changed" mark when the
+    // preset itself can't be looked up.
+    Kit baselineKit() const { return baselineKit_; }
 
 private:
     struct HostParam
@@ -160,6 +213,23 @@ private:
     std::array<std::atomic<bool>, syd::kNumBuses> busEnabled_ {};
     std::array<int, syd::kNumBuses> appliedBus_ {};
     std::array<std::atomic<uint32_t>, syd::kNumChannels> hits_ {};
+    std::array<std::atomic<int>, syd::kNumChannels> auditions_ {};
+
+    // meters: running peaks on the audio thread, published at the end of each block
+    syd::FrameTaps taps_ {};
+    std::array<int64_t, syd::kNumChannels> chPeakRun_ {};
+    int64_t mainPeakRun_ = 0;
+    bool clipRun_ = false;
+    std::array<std::atomic<float>, syd::kNumChannels> chPeak_ {};
+    std::atomic<float> mainPeak_ { 0.0f };
+    std::atomic<bool> clip_ { false };
+
+    // undo (message thread)
+    std::vector<Snapshot> undo_, redo_;
+    Snapshot pendingEdit_;
+    int editDepth_ = 0;
+    PresetRef presetRef_;
+    Kit baselineKit_;
 
     // odd while the message thread changes several values that belong together (kit, state)
     std::atomic<uint32_t> stateSeq_ { 0 };

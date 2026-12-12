@@ -313,7 +313,18 @@ void PluginProcessor::renderFrame()
         queueHead_ = (queueHead_ + 1) % kQueueSize;
     }
 
-    bridge_.renderFrame(frame_);
+    bridge_.renderFrame(frame_, taps_);
+    for (int ch = 0; ch < kChannels; ++ch)
+        chPeakRun_[size_t(ch)] = std::max(chPeakRun_[size_t(ch)], std::abs(int64_t(taps_.eq[size_t(ch)])));
+    for (int b = 0; b < kOutputBuses; ++b)
+        for (int c = 0; c < 2; ++c)
+        {
+            const int64_t a = std::abs(int64_t(frame_[size_t(b)][size_t(c)]));
+            if (b == 0)
+                mainPeakRun_ = std::max(mainPeakRun_, a);
+            if (a >= 2145336164) // 0.999 of full scale
+                clipRun_ = true;
+        }
     constexpr float scale = 1.0f / 2147483648.0f; // full scale = 2^31
     std::array<float, syd::Resampler::kMaxChannels> v {};
     for (int b = 0; b < kOutputBuses; ++b)
@@ -347,6 +358,11 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
                 tempoValid = true;
             }
     bridge_.setHostTempo(bpm, tempoValid);
+
+    // Auditions from the editor start with the block.
+    for (int ch = 0; ch < kChannels; ++ch)
+        if (auditions_[size_t(ch)].exchange(0) > 0)
+            queueEvent({ blockFrame, ch, 0, 80, 0 });
 
     // Note-ons start at the engine frame of their position (voice.md 4). Note-offs are ignored.
     for (const auto meta : midi)
@@ -402,6 +418,105 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 
     for (int ch = 0; ch < syd::kNumChannels; ++ch)
         hits_[size_t(ch)] = bridge_.hitCount(ch);
+
+    // publish the meters: the editor takes the peak and resets it
+    constexpr float fullScale = 1.0f / 2147483648.0f;
+    for (int ch = 0; ch < kChannels; ++ch)
+    {
+        const float v = float(chPeakRun_[size_t(ch)]) * fullScale;
+        float old = chPeak_[size_t(ch)].load();
+        while (v > old && !chPeak_[size_t(ch)].compare_exchange_weak(old, v)) {}
+        chPeakRun_[size_t(ch)] = 0;
+    }
+    {
+        const float v = float(mainPeakRun_) * fullScale;
+        float old = mainPeak_.load();
+        while (v > old && !mainPeak_.compare_exchange_weak(old, v)) {}
+        mainPeakRun_ = 0;
+    }
+    if (clipRun_)
+        clip_ = true;
+    clipRun_ = false;
+}
+
+void PluginProcessor::audition(int ch)
+{
+    if (ch >= 0 && ch < kChannels)
+        ++auditions_[size_t(ch)];
+}
+
+float PluginProcessor::takeChannelPeak(int ch)
+{
+    return ch >= 0 && ch < kChannels ? chPeak_[size_t(ch)].exchange(0.0f) : 0.0f;
+}
+
+float PluginProcessor::takeMainPeak() { return mainPeak_.exchange(0.0f); }
+
+bool PluginProcessor::takeClip() { return clip_.exchange(false); }
+
+//==============================================================================
+PluginProcessor::Snapshot PluginProcessor::snapshot() const
+{
+    Snapshot s;
+    s.values.reserve(hostParams_.size());
+    for (const auto& hp : hostParams_)
+        s.values.push_back(paramInt(hp.param));
+    for (int ch = 0; ch < syd::kNumChannels; ++ch)
+        s.velocityCurve[size_t(ch)] = setup(kVelocityCurve, ch);
+    s.kitName = kitName_;
+    return s;
+}
+
+void PluginProcessor::restore(const Snapshot& s)
+{
+    if (s.values.size() != hostParams_.size())
+        return;
+    beginStateChange();
+    for (size_t i = 0; i < hostParams_.size(); ++i)
+        setParamValue(hostParams_[i].param, s.values[i]);
+    for (int ch = 0; ch < kChannels; ++ch)
+        setSetup(kVelocityCurve, ch, s.velocityCurve[size_t(ch)]);
+    kitName_ = s.kitName;
+    endStateChange();
+    updateHostDisplay(ChangeDetails().withNonParameterStateChanged(true));
+}
+
+void PluginProcessor::beginEdit()
+{
+    if (editDepth_++ == 0)
+        pendingEdit_ = snapshot();
+}
+
+void PluginProcessor::endEdit()
+{
+    if (editDepth_ == 0 || --editDepth_ > 0)
+        return;
+    if (snapshot() == pendingEdit_)
+        return;
+    undo_.push_back(std::move(pendingEdit_));
+    if (undo_.size() > 200)
+        undo_.erase(undo_.begin());
+    redo_.clear();
+}
+
+void PluginProcessor::undo()
+{
+    if (undo_.empty() || editDepth_ > 0)
+        return;
+    redo_.push_back(snapshot());
+    const auto s = undo_.back();
+    undo_.pop_back();
+    restore(s);
+}
+
+void PluginProcessor::redo()
+{
+    if (redo_.empty() || editDepth_ > 0)
+        return;
+    undo_.push_back(snapshot());
+    const auto s = redo_.back();
+    redo_.pop_back();
+    restore(s);
 }
 
 //==============================================================================
@@ -438,10 +553,11 @@ void PluginProcessor::loadKit(const Kit& kit)
     setParamValue(echoTempo_, kit.echoTempo);
     kitName_ = kit.name;
     endStateChange();
+    baselineKit_ = currentKit();
     updateHostDisplay(ChangeDetails().withNonParameterStateChanged(true));
 }
 
-void PluginProcessor::loadChannel(int ch, const syd::ChannelParams& sound, int velocityCurve)
+void PluginProcessor::loadChannel(int ch, const syd::ChannelParams& sound, int velocityCurve, bool asPreset)
 {
     if (ch < 0 || ch >= kChannels)
         return;
@@ -451,6 +567,8 @@ void PluginProcessor::loadChannel(int ch, const syd::ChannelParams& sound, int v
             setParamValue(storedParam(ch, info.id), sound[info.id]);
     setSetup(kVelocityCurve, ch, velocityCurve);
     endStateChange();
+    if (kSingle && asPreset)
+        baselineKit_ = currentKit(); // in Syd Drums Single a channel preset is the preset
     updateHostDisplay(ChangeDetails().withNonParameterStateChanged(true));
 }
 
@@ -476,6 +594,11 @@ void PluginProcessor::getStateInformation(juce::MemoryBlock& destData)
     auto state = params.copyState();
     state.setProperty("stateVersion", 1, nullptr);
     state.setProperty("kitName", kitName_, nullptr);
+    if (presetRef_.bank >= 0)
+    {
+        state.setProperty("presetBank", presetRef_.bank, nullptr);
+        state.setProperty("presetIndex", presetRef_.index, nullptr);
+    }
 
     juce::ValueTree setupTree("SETUP");
     setupTree.setProperty("midiChannel", midiChannel_.load(), nullptr);
@@ -508,6 +631,9 @@ void PluginProcessor::setStateInformation(const void* data, int sizeInBytes)
     const auto name = tree.getProperty("kitName", Kit::kInitName).toString();
     tree.removeProperty("kitName", nullptr);
     tree.removeProperty("stateVersion", nullptr);
+    const PresetRef ref { int(tree.getProperty("presetBank", -1)), int(tree.getProperty("presetIndex", -1)) };
+    tree.removeProperty("presetBank", nullptr);
+    tree.removeProperty("presetIndex", nullptr);
 
     beginStateChange();
     params.replaceState(tree);
@@ -528,6 +654,8 @@ void PluginProcessor::setStateInformation(const void* data, int sizeInBytes)
     }
     kitName_ = name;
     endStateChange();
+    presetRef_ = ref;
+    baselineKit_ = currentKit();
 }
 
 juce::AudioProcessorEditor* PluginProcessor::createEditor() { return new PluginEditor(*this); }
