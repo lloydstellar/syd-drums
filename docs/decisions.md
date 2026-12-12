@@ -91,7 +91,12 @@ Erik made the logo: [assets/brand/syd-drums-logo.png](../assets/brand/syd-drums-
 - **Background red**: `#B9031A`, measured from the logo. This is the reference red for the plugin interface, the manual and the website page.
 - **Foreground**: white (`#FFFFFF`).
 - The logo is the input for the Impeccable design step (decision 5): every design direction uses this red and the logo, and the manual and other documents follow the same colours.
-- **Interface typeface**: free choice, not tied to the logo's typeface. Pick a clear, highly legible face that reads well at small sizes on a plugin panel.
+- **Interface typeface**: one of four free fonts that echo the logo's Eurostile Extended style. Eurostile itself is commercial and can't be embedded in a plugin. All four are under the SIL Open Font License, so they can be built into the plugin (the license text goes into `THIRD-PARTY-NOTICES.txt`):
+  - **Michroma**: closest to Eurostile Extended in shape and width; lowercase drawn at capital height. Best for headings and the logo-like elements, too wide for small labels.
+  - **Electrolize**: the same rounded square corners, with real lowercase ascenders and descenders.
+  - **Jura** and **Exo 2**: similar technical geometry, full lowercase and several weights; the most legible at small sizes for labels and values.
+  
+  Impeccable picks from these four (a display font and a text font may be combined). Legibility of small labels and values comes first.
 - The interface is designed from scratch as a modern VST3/AU plugin and looks nothing like the hardware's panel.
 
 ## 10. Engine details (2026-12-12)

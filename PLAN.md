@@ -109,7 +109,7 @@ Behaviour that differs on purpose (decision 8): sample-accurate note starts, sim
 Following decision 5:
 
 1. Parameter inventory from phase 1, grouped per channel (Tone, Noise, Click, effects, mix) plus global controls.
-2. Several design directions made with Impeccable, published on one web page for side-by-side comparison. Input: the logo, the red `#B9031A`, the research in `docs/research/ui-and-daw-research.md`, and the two-view idea: a Kit view (six channel columns with quick controls, mute/solo, hit light, note name, meter) and a Channel view (all controls of one channel at once, with live envelope drawings and pitch shown as Hz plus note name).
+2. Several design directions made with Impeccable, published on one web page for side-by-side comparison. Input: the logo, the red `#B9031A`, the fonts Michroma, Electrolize, Jura and Exo 2 (decision 9; nothing else), the research in `docs/research/ui-and-daw-research.md`, and the two-view idea: a Kit view (six channel columns with quick controls, mute/solo, hit light, note name, meter) and a Channel view (all controls of one channel at once, with live envelope drawings and pitch shown as Hz plus note name).
 3. Erik picks a direction; the choice goes into `docs/decisions.md` and a `DESIGN.md`.
 4. Build it in JUCE: resizable, HiDPI, drawn at a fixed design size and scaled. The update notice and the "Check for updates" menu item get their place.
 
