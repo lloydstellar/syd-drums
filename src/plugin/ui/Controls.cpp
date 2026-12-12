@@ -75,6 +75,17 @@ bool Context::muted(int ch) const
     return anySolo && value(ch, syd::host::kSolo) == 0;
 }
 
+juce::String Context::tag(int ch) const
+{
+    if (PluginProcessor::kSingle || ch < 0)
+        return {};
+    if (value(ch, syd::host::kMute) != 0)
+        return "MUTED";
+    if (value(ch, syd::host::kSolo) != 0)
+        return "SOLO";
+    return muted(ch) ? "SOLO OFF" : juce::String();
+}
+
 juce::Colour Context::ground(int ch) const { return muted(ch) ? colour::deep : colour::red; }
 
 void Context::touched(juce::RangedAudioParameter* p, int ch, int target)
@@ -419,7 +430,28 @@ Knob::Knob(Context& ctx, int ch, int target, float d) : ParamControl(ctx, ch, ta
         label = juce::String(def->label.data(), def->label.size());
 }
 
-juce::Rectangle<int> Knob::valueArea() const { return { 0, int(diameter) + kLabelGap + 16, getWidth(), 20 }; }
+juce::Rectangle<int> Knob::valueArea() const
+{
+    return { 0, int(diameter + float(kLabelGap) + labelSize + 3.0f), getWidth(), int(valueSize + 6.0f) };
+}
+
+float tagWidth(const juce::String& text) { return std::ceil(textWidth(ui::label(11.5f, true, 0.08f), text)) + 12.0f; }
+
+void drawTag(juce::Graphics& g, juce::Rectangle<float> r, const juce::String& text, juce::Colour ground, bool filled)
+{
+    if (filled)
+    {
+        g.setColour(colour::white);
+        g.fillRect(r);
+        g.setColour(ground);
+    }
+    else
+    {
+        g.setColour(colour::pale);
+        g.drawRect(r, 1.0f);
+    }
+    drawText(g, text, r, ui::label(11.5f, true, 0.08f), juce::Justification::centred);
+}
 
 bool Knob::clicked(const juce::MouseEvent&) { return false; }
 
@@ -457,12 +489,12 @@ void Knob::paint(juce::Graphics& g)
 
     const float y = d + float(kLabelGap);
     g.setColour(ink(hover_ ? colour::white : colour::pale));
-    drawText(g, currentLabel(), { 0.0f, y, w, 15.0f }, ui::label(12.0f), juce::Justification::centred);
+    drawText(g, currentLabel(), { 0.0f, y, w, labelSize + 3.0f }, ui::label(labelSize), juce::Justification::centred);
     g.setColour(ink(colour::white));
     auto text = valueText();
-    if (text.endsWith(" Hz") && textWidth(ui::label(14.0f), text) > w)
+    if (text.endsWith(" Hz") && textWidth(ui::label(valueSize), text) > w)
         text = text.dropLastCharacters(3); // "C#2+50c 142.7" in a narrow column
-    drawText(g, text, { 0.0f, y + 17.0f, w, 18.0f }, ui::label(14.0f), juce::Justification::centred);
+    drawText(g, text, { 0.0f, y + labelSize + 5.0f, w, valueSize + 4.0f }, ui::label(valueSize), juce::Justification::centred);
 }
 
 //==============================================================================

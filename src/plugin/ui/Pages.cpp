@@ -42,13 +42,6 @@ void drawNumeral(juce::Graphics& g, const juce::String& text, float x, float bas
     g.drawSingleLineText(text, juce::roundToInt(x), juce::roundToInt(baseline));
 }
 
-void drawTag(juce::Graphics& g, juce::Rectangle<float> r, const juce::String& text, juce::Colour textColour)
-{
-    g.setColour(colour::white);
-    g.fillRect(r);
-    g.setColour(textColour);
-    drawText(g, text, r, label(12.0f, true, 0.12f), juce::Justification::centred);
-}
 
 const char* const kVelocityCurves[] = { "LIN", "LOG 1", "LOG 2", "LOG 3", "OFFSET 1", "OFFSET 2" };
 } // namespace
@@ -85,32 +78,35 @@ void Readout::paint(juce::Graphics& g)
     drawText(g, name, r.removeFromTop(15.0f), label(12.0f));
     r.removeFromTop(8.0f);
 
-    // Michroma at 34 px as in the sketch; two lines or a smaller size when it is too wide
+    // Michroma at 34 px as in the sketch, on one line: a unit at the end ("Hz", "ms", "dB)") is set
+    // smaller on the same baseline, and the whole shrinks when it is still too wide
     g.setColour(colour::white);
     const float w = r.getWidth();
-    for (float px = 34.0f; px >= 16.0f; px -= 2.0f)
+    juce::String main = value, unit;
+    if (const int split = value.lastIndexOfChar(' '); split > 0)
     {
-        const auto f = display(px);
-        if (textWidth(f, value) <= w)
+        const auto last = value.substring(split + 1);
+        if (last.length() <= 4 && last.containsAnyOf("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"))
         {
-            g.setFont(f);
-            g.drawText(value, r.withHeight(px * 1.15f), juce::Justification::topLeft, false);
-            return;
-        }
-        const int split = value.lastIndexOfChar(' ');
-        if (split > 0 && px <= 30.0f)
-        {
-            const auto a = value.substring(0, split), b = value.substring(split + 1);
-            if (textWidth(f, a) <= w && textWidth(f, b) <= w)
-            {
-                g.setFont(f);
-                g.drawText(a, r.withHeight(px * 1.15f), juce::Justification::topLeft, false);
-                g.drawText(b, r.withTrimmedTop(px * 1.15f).withHeight(px * 1.15f), juce::Justification::topLeft, false);
-                return;
-            }
+            main = value.substring(0, split);
+            unit = last;
         }
     }
-    drawText(g, value, r.withHeight(20.0f), display(16.0f));
+    float px = 34.0f;
+    auto width = [&](float size)
+    {
+        return textWidth(display(size), main) + (unit.isEmpty() ? 0.0f : 6.0f + textWidth(display(size * 0.5f), unit));
+    };
+    while (px > 12.0f && width(px) > w)
+        px -= 1.0f;
+    const float baseline = r.getY() + px * 0.95f;
+    g.setFont(display(px));
+    g.drawSingleLineText(main, juce::roundToInt(r.getX()), juce::roundToInt(baseline));
+    if (unit.isNotEmpty())
+    {
+        g.setFont(display(px * 0.5f));
+        g.drawSingleLineText(unit, juce::roundToInt(r.getX() + textWidth(display(px), main) + 6.0f), juce::roundToInt(baseline));
+    }
 }
 
 //==============================================================================
@@ -124,9 +120,7 @@ StatusStrip::StatusStrip(Context& ctx, Actions& actions) : ctx_(ctx), actions_(a
 
 juce::Rectangle<float> StatusStrip::cell(int i) const
 {
-    if (PP::kSingle)
-        return { 260.0f, 0.0f, 960.0f, 44.0f };
-    return { 260.0f + 160.0f * float(i), 0.0f, 160.0f, 44.0f };
+    return { 260.0f + 160.0f * float(i), 0.0f, 160.0f, 44.0f }; // Single: one cell of the same width
 }
 
 juce::Rectangle<float> StatusStrip::light(int i) const { return { cell(i).getX() + 14.0f, 17.0f, 10.0f, 10.0f }; }
@@ -175,7 +169,7 @@ void StatusStrip::paint(juce::Graphics& g)
         }
         g.setColour(colour::inkLine);
         g.fillRect(c.withWidth(1.0f));
-        const bool lit = now < flashUntil_[size_t(i)];
+        const bool lit = now < ctx_.hitFlashUntil[size_t(i)];
         const auto l = light(i);
         if (lit)
         {
@@ -192,10 +186,23 @@ void StatusStrip::paint(juce::Graphics& g)
         if (!PP::kSingle)
         {
             const auto f = label(14.0f);
-            const juce::String t = juce::String(i + 1) + (ctx_.value(i, syd::host::kMute) != 0 ? " MUTED" : "");
+            const auto tag = ctx_.tag(i);
+            const juce::String t = juce::String(i + 1);
             g.setColour(muted ? colour::inkMuted : colour::white);
-            drawText(g, t, { x, 0.0f, 80.0f, 44.0f }, f);
+            drawText(g, t, { x, 0.0f, 20.0f, 44.0f }, f);
             x += textWidth(f, t) + 8.0f;
+            if (tag == "SOLO")
+            {
+                const float tw = tagWidth(tag);
+                drawTag(g, { x, 14.0f, tw, 16.0f }, tag, colour::ink, true);
+                x += tw + 8.0f;
+            }
+            else if (tag.isNotEmpty())
+            {
+                g.setColour(colour::inkMuted);
+                drawText(g, tag, { x, 0.0f, 60.0f, 44.0f }, f);
+                x += textWidth(f, tag) + 8.0f;
+            }
         }
         const auto bar = juce::Rectangle<float>(x, 19.0f, c.getRight() - 14.0f - x, 6.0f);
         g.setColour(colour::inkLine);
@@ -301,7 +308,7 @@ void StatusStrip::tick()
         if (h != hits_[size_t(i)])
         {
             hits_[size_t(i)] = h;
-            flashUntil_[size_t(i)] = now + 110.0;
+            ctx_.hitFlashUntil[size_t(i)] = now + 110.0;
         }
         float peak = ctx_.proc.takeChannelPeak(i) * levelGain(ctx_, i);
         if (ctx_.muted(i))
@@ -323,7 +330,7 @@ void StatusStrip::setDemo(int ch, bool lit, float meter)
             clipUntil_ = juce::Time::getMillisecondCounterHiRes() + 1.0e9;
         return;
     }
-    flashUntil_[size_t(ch)] = lit ? juce::Time::getMillisecondCounterHiRes() + 1.0e9 : 0.0;
+    ctx_.hitFlashUntil[size_t(ch)] = lit ? juce::Time::getMillisecondCounterHiRes() + 1.0e9 : 0.0;
     meter_[size_t(ch)] = meter;
 }
 
@@ -536,7 +543,8 @@ KitColumn::KitColumn(Context& ctx, Actions& actions, int ch)
                         { P::ClickLevel, "CLICK", false },     { P::DistAmount, "DRIVE", false } };
     for (const auto& q : quick)
     {
-        auto k = std::make_unique<Knob>(ctx, ch, int(q.p));
+        auto k = std::make_unique<Knob>(ctx, ch, int(q.p), 60.0f);
+        k->setLarge();
         k->label = q.label;
         k->bipolar = q.bipolar;
         addAndMakeVisible(*k);
@@ -554,12 +562,16 @@ void KitColumn::resized()
     mute_.setBounds(14, 140, mute_.preferredWidth(), 20);
     solo_.setBounds(mute_.getRight() + 6, 140, solo_.preferredWidth(), 20);
     group_.setBounds(getWidth() - 14 - group_.preferredWidth(), 140, group_.preferredWidth(), 20);
+    // four rows of knobs down to the level row near the bottom of the window
     const int kw = (getWidth() - 28 - 8) / 2;
     for (size_t i = 0; i < knobs_.size(); ++i)
-        knobs_[i]->setBounds(14 + int(i % 2) * (kw + 8), 174 + int(i / 2) * 105, kw, 93);
-    level_.setBounds(14, 594, 26, 20);
-    pan_.setBounds(getWidth() - 14 - 34, 594, 34, 20);
-    bar_.setBounds(44, 594, getWidth() - 14 - 34 - 8 - 44, 20);
+        knobs_[i]->setBounds(14 + int(i % 2) * (kw + 8), 178 + int(i / 2) * 128, kw, knobs_[i]->preferredHeight());
+    const int ly = getHeight() - 26;
+    level_.setBounds(14, ly, 28, 20);
+    level_.fontSize = 16.0f;
+    pan_.fontSize = 16.0f;
+    pan_.setBounds(getWidth() - 14 - 38, ly, 38, 20);
+    bar_.setBounds(48, ly, getWidth() - 14 - 38 - 8 - 48, 20);
 }
 
 void KitColumn::paint(juce::Graphics& g)
@@ -568,18 +580,28 @@ void KitColumn::paint(juce::Graphics& g)
     g.fillAll(muted ? colour::deep : colour::red);
     g.setColour(colour::hairline);
     g.fillRect(0, 0, 1, getHeight());
+    // a hit lights the top edge of the column, as long as the dot in the strip
+    if (ctx_.hitLit(ch_))
+    {
+        g.setColour(colour::white);
+        g.fillRect(0, 0, getWidth(), 6);
+    }
     drawNumeral(g, juce::String(ch_ + 1), 12.0f, 98.0f, 92.0f, muted ? colour::mutedNumeral : colour::white);
-    const auto name = waveNameOf(ctx_, ch_);
+    // the head row reads as a value: wave code in Michroma, full name, MIDI note
+    const int wave = ctx_.value(ch_, int(P::ToneWave));
+    const auto code = uitext::waveCode(wave), name = uitext::waveName(wave);
     const auto note = uitext::noteName(ctx_.proc.setup(PP::kMidiNote, ch_));
-    const auto nf = label(20.0f, true, 0.08f);
-    const float noteW = textWidth(label(20.0f, false, 0.08f), note) + 2.0f;
+    const auto noteFont = label(20.0f, false, 0.08f);
+    const float noteW = textWidth(noteFont, note) + 2.0f;
+    const auto codeFont = display(17.0f);
+    const float codeW = textWidth(codeFont, code) + 8.0f;
     g.setColour(colour::white);
-    drawText(g, name, { 14.0f, 110.0f, float(getWidth()) - 28.0f - noteW - 6.0f, 22.0f }, nf);
+    drawText(g, code, { 14.0f, 111.0f, codeW, 22.0f }, codeFont);
+    drawText(g, name, { 14.0f + codeW, 110.0f, float(getWidth()) - 28.0f - noteW - 6.0f - codeW, 22.0f }, label(18.0f, true, 0.06f));
     g.setColour(colour::pale);
-    drawText(g, note, { float(getWidth()) - 14.0f - noteW, 110.0f, noteW, 22.0f }, label(20.0f, false, 0.08f),
-             juce::Justification::centredRight);
-    if (ctx_.value(ch_, syd::host::kMute) != 0)
-        drawTag(g, { float(solo_.getRight() + 6), 140.0f, 52.0f, 20.0f }, "MUTED", colour::deep);
+    drawText(g, note, { float(getWidth()) - 14.0f - noteW, 110.0f, noteW, 22.0f }, noteFont, juce::Justification::centredRight);
+    if (const auto tag = ctx_.tag(ch_); tag.isNotEmpty())
+        drawTag(g, { float(solo_.getRight() + 6), 141.0f, tagWidth(tag), 18.0f }, tag, muted ? colour::deep : colour::red, tag != "SOLO OFF");
 }
 
 void KitColumn::mouseUp(const juce::MouseEvent& e)
@@ -595,8 +617,8 @@ void KitColumn::mouseUp(const juce::MouseEvent& e)
 void KitColumn::refresh()
 {
     const bool m = ctx_.muted(ch_);
-    const auto n = waveNameOf(ctx_, ch_);
-    const auto note = uitext::noteName(ctx_.proc.setup(PP::kMidiNote, ch_)) + juce::String(ctx_.value(ch_, syd::host::kMute));
+    const auto n = waveNameOf(ctx_, ch_) + (ctx_.hitLit(ch_) ? "*" : "");
+    const auto note = uitext::noteName(ctx_.proc.setup(PP::kMidiNote, ch_)) + ctx_.tag(ch_);
     if (m != shownMuted_ || n != shownName_ || note != shownNote_)
     {
         shownMuted_ = m;
@@ -644,12 +666,12 @@ void KitPage::resized()
     division_.setBounds(sync_.getRight() + 10, 110, 44, 18);
     tempo_.setBounds(division_.getRight() + 6, 110, 70, 18);
     midiIn_.setBounds(28, 142, 204, 18);
-    readout_.setBounds(28, 483, 204, 135);
+    readout_.setBounds(28, getHeight() - 32 - 135, 204, 135); // ends with the columns
     const float w = (kDesignWidth - 260.0f) / 6.0f;
     for (size_t i = 0; i < columns_.size(); ++i)
     {
         const int x0 = 260 + juce::roundToInt(w * float(i)), x1 = 260 + juce::roundToInt(w * float(i + 1));
-        columns_[i]->setBounds(x0, 2, x1 - x0, 622);
+        columns_[i]->setBounds(x0, 2, x1 - x0, getHeight() - 34);
     }
 }
 
@@ -694,7 +716,7 @@ void LabelledSegments::paint(juce::Graphics& g)
 {
     g.setColour(colour::pale);
     if (labelOnTop)
-        drawText(g, label, { 0.0f, 0.0f, float(getWidth()), 15.0f }, ui::label(12.0f));
+        drawText(g, label, { 0.0f, 0.0f, float(getWidth()), labelSize + 3.0f }, ui::label(labelSize));
     else
         drawText(g, label, { 0.0f, 58.0f, float(getWidth()), 15.0f }, ui::label(12.0f), juce::Justification::centred);
 }
@@ -853,7 +875,7 @@ void ChannelPage::resized()
         mute_->setBounds(28, y, mute_->preferredWidth() + 2, 20);
         solo_->setBounds(mute_->getRight() + 6, y, solo_->preferredWidth() + 2, 20);
     }
-    y = PP::kSingle ? 62 : 212;
+    y = PP::kSingle ? 176 : 212;
     for (auto& s : setup_)
     {
         s->setBounds(28, y, 204, 18);
@@ -903,17 +925,32 @@ void ChannelPage::resized()
     const float unit = 1180.0f / 5.5f;
     const float bx[] = { 260.0f, 260.0f + unit, 260.0f + 2.25f * unit, 260.0f + 3.25f * unit, 260.0f + 4.25f * unit };
     auto x = [&](int i) { return juce::roundToInt(bx[i]) + 18; };
-    find(int(P::ClickLevel)).setBounds(x(0), 480, 90, 93);
-    find(int(P::ClickType)).setBounds(x(0), 578, 90, 93);
-    dist_->setBounds(x(1), 482, dist_->preferredWidth(), Segments::kHeight);
-    find(int(P::DistAmount)).setBounds(x(1), 520, 90, 93);
-    find(int(P::EqFreq)).setBounds(x(2), 480, 90, 93);
-    find(int(P::EqGain)).setBounds(x(2), 578, 90, 93);
-    find(int(P::EchoFeedback)).setBounds(x(3), 480, 90, 93);
-    find(int(P::EchoAmount)).setBounds(x(3), 578, 90, 93);
-    find(int(P::Level)).setBounds(x(4), 480, 90, 93);
-    find(int(P::Pan)).setBounds(x(4) + 96, 480, 90, 93);
-    segFor(int(P::MuteGroup)).setBounds(x(4), 586, 120, 44);
+    // larger type here (14 / 16): these sections have the room
+    const P lower[] = { P::ClickLevel, P::ClickType, P::DistAmount, P::EqFreq, P::EqGain, P::EchoFeedback, P::EchoAmount, P::Level, P::Pan };
+    for (const P p : lower)
+    {
+        auto& k = find(int(p));
+        k.diameter = 58.0f;
+        k.setLarge();
+    }
+    const int kh = find(int(P::Level)).preferredHeight(), r1 = 480, r2 = 608;
+    find(int(P::ClickLevel)).setBounds(x(0), r1, 100, kh);
+    find(int(P::ClickType)).setBounds(x(0), r2, 100, kh);
+    dist_->fontSize = 14.0f;
+    dist_->setPadding(20.0f);
+    dist_->setBounds(x(1), 484, dist_->preferredWidth(), Segments::kHeight + 2);
+    find(int(P::DistAmount)).setBounds(x(1), 530, 100, kh);
+    find(int(P::EqFreq)).setBounds(x(2), r1, 100, kh);
+    find(int(P::EqGain)).setBounds(x(2), r2, 100, kh);
+    find(int(P::EchoFeedback)).setBounds(x(3), r1, 100, kh);
+    find(int(P::EchoAmount)).setBounds(x(3), r2, 100, kh);
+    find(int(P::Level)).setBounds(x(4), r1, 110, kh);
+    find(int(P::Pan)).setBounds(x(4) + 120, r1, 100, kh);
+    auto& group = segFor(int(P::MuteGroup));
+    group.labelSize = 14.0f;
+    group.segments.fontSize = 14.0f;
+    group.segments.setPadding(22.0f);
+    group.setBounds(x(4), r2 + 8, 140, 48);
 }
 
 void ChannelPage::block(juce::Graphics& g, juce::Rectangle<float> r, const juce::String& title, const juce::String& note) const
@@ -942,19 +979,29 @@ void ChannelPage::paint(juce::Graphics& g)
 
     // side
     const auto name = waveNameOf(ctx_, ch_);
+    if (ctx_.hitLit(ch_)) // a hit lights the top edge of the side column, as on the KIT page
+    {
+        g.setColour(colour::white);
+        g.fillRect(0, 2, 259, 6);
+    }
     if (!PP::kSingle)
     {
         drawNumeral(g, juce::String(ch_ + 1), 24.0f, 124.0f, 120.0f, muted ? colour::mutedNumeral : colour::white);
-        g.setColour(colour::white);
-        drawText(g, name, { 28.0f, 136.0f, 204.0f, 26.0f }, label(24.0f, true, 0.08f));
-        if (ctx_.value(ch_, syd::host::kMute) != 0)
-            drawTag(g, { float(solo_->getRight() + 6), float(solo_->getY()), 52.0f, 20.0f }, "MUTED", colour::deep);
+        if (const auto tag = ctx_.tag(ch_); tag.isNotEmpty())
+            drawTag(g, { float(solo_->getRight() + 6), float(solo_->getY() + 1), tagWidth(tag), 18.0f }, tag,
+                    muted ? colour::deep : colour::red, tag != "SOLO OFF");
     }
     else
     {
-        g.setColour(colour::white);
-        drawText(g, name, { 28.0f, 18.0f, 204.0f, 26.0f }, label(24.0f, true, 0.08f));
+        // Syd Drums Single: the wave code set large in the numeral's place
+        const auto code = uitext::waveCode(ctx_.value(ch_, int(P::ToneWave)));
+        float px = 120.0f;
+        while (px > 48.0f && textWidth(display(px, -0.02f), code) > 210.0f)
+            px -= 4.0f;
+        drawNumeral(g, code, 24.0f, 124.0f, px, colour::white);
     }
+    g.setColour(colour::white);
+    drawText(g, name, { 28.0f, 136.0f, 204.0f, 26.0f }, label(24.0f, true, 0.08f));
     g.setColour(colour::pale.withAlpha(0.6f));
     drawText(g, kDot, { float(copy_.getRight()), float(copy_.getY()), 16.0f, 18.0f }, label(14.0f), juce::Justification::centred);
     drawText(g, kDot, { float(undo_.getRight()), float(undo_.getY()), 16.0f, 18.0f }, label(14.0f), juce::Justification::centred);
@@ -1007,7 +1054,7 @@ void ChannelPage::refresh()
     undo_.repaint();
     redo_.repaint();
     const bool m = ctx_.muted(ch_);
-    const auto n = waveNameOf(ctx_, ch_) + juce::String(ctx_.value(ch_, syd::host::kMute));
+    const auto n = waveNameOf(ctx_, ch_) + ctx_.tag(ch_) + (ctx_.hitLit(ch_) ? "*" : "");
     const int sync = ctx_.value(-1, syd::host::kEchoSync);
     auto* div = ctx_.param(-1, syd::host::kEchoDivision);
     auto* tempo = ctx_.param(-1, syd::host::kEchoTempo);

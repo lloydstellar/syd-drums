@@ -10,7 +10,7 @@
 namespace
 {
 using PP = PluginProcessor;
-constexpr int kKitHeaderHeight = 110, kChannelHeaderHeight = 76;
+constexpr int kKitHeaderHeight = 92, kKitHeaderGap = 16, kChannelHeaderHeight = 76;
 constexpr int kMinWidth = 960, kMaxWidth = 2880;
 
 int wrap(int v, int n) { return n <= 0 ? 0 : ((v % n) + n) % n; }
@@ -52,6 +52,7 @@ public:
             addChildComponent(*channels.back());
         }
         addAndMakeVisible(link);
+        setComponentID(ui::LookAndFeel::kContentId);
         setSize(ui::kDesignWidth, ui::kDesignHeight);
     }
 
@@ -63,7 +64,7 @@ public:
         header.setBounds(0, 44, ui::kDesignWidth, kitPage ? kKitHeaderHeight : kChannelHeaderHeight);
         if (kit != nullptr)
         {
-            kit->setBounds(0, 44 + kKitHeaderHeight + 22, ui::kDesignWidth, ui::kDesignHeight - (44 + kKitHeaderHeight + 22));
+            kit->setBounds(0, 44 + kKitHeaderHeight + kKitHeaderGap, ui::kDesignWidth, ui::kDesignHeight - (44 + kKitHeaderHeight + kKitHeaderGap));
             kit->setVisible(kitPage);
         }
         for (size_t i = 0; i < channels.size(); ++i)
@@ -232,7 +233,9 @@ void PluginEditor::snapshotDemo(bool hover)
         {
             c->setHover(true);
             const auto centre = c->getScreenBounds().getCentre();
-            tooltip_->displayTip(centre + juce::Point<int>(0, 10), c->getTooltip());
+            ui::LookAndFeel::tooltipAnchor = c;
+            tooltip_->displayTip(centre, c->getTooltip());
+            ui::LookAndFeel::tooltipAnchor = nullptr;
             ctx_.touched(c->parameter(), c->channel(), c->target());
             break;
         }

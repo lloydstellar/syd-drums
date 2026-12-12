@@ -63,7 +63,6 @@ private:
     Actions& actions_;
     ValueText master_;
     std::array<uint32_t, 6> hits_ {};
-    std::array<double, 6> flashUntil_ {};
     std::array<float, 6> meter_ {};
     float mainMeter_ = 0;
     double clipUntil_ = 0;
@@ -148,6 +147,7 @@ public:
     Segments segments;
     juce::String label;
     bool labelOnTop;
+    float labelSize = 12.0f;
 };
 
 class ChannelPage final : public juce::Component

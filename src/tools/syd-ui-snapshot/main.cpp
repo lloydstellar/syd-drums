@@ -4,6 +4,7 @@
 //       --page N     0 = KIT (default), 1..6 = channel page
 //       --width W    editor width in logical pixels (default 1440; 1100 is a laptop size)
 //       --mute N     mute channel N (1..6) first
+//       --solo N     solo channel N (1..6) first
 //       --hover      show a hovered control with its tooltip
 //   syd-ui-snapshot --selftest                  parameters, state, kit load, block-size independence
 //
@@ -300,7 +301,7 @@ int main(int argc, char** argv)
         return selfTest();
 
     float scale = 1.0f;
-    int page = 0, width = 1440, mute = 0;
+    int page = 0, width = 1440, mute = 0, solo = 0;
     bool hover = false;
     for (int i = 2; i < argc; ++i)
     {
@@ -311,6 +312,8 @@ int main(int argc, char** argv)
             width = juce::String(argv[++i]).getIntValue();
         else if (a == "--mute" && i + 1 < argc)
             mute = juce::String(argv[++i]).getIntValue();
+        else if (a == "--solo" && i + 1 < argc)
+            solo = juce::String(argv[++i]).getIntValue();
         else if (a == "--hover")
             hover = true;
         else if (a.getFloatValue() > 0.0f)
@@ -333,6 +336,8 @@ int main(int argc, char** argv)
     }
     if (mute >= 1 && mute <= PluginProcessor::kChannels && !PluginProcessor::kSingle)
         setParam(proc, "c" + juce::String(mute) + "_mute", 1);
+    if (solo >= 1 && solo <= PluginProcessor::kChannels && !PluginProcessor::kSingle)
+        setParam(proc, "c" + juce::String(solo) + "_solo", 1);
     juce::AudioBuffer<float> buffer(proc.getTotalNumOutputChannels(), 512);
     juce::MidiBuffer midi;
     midi.addEvent(juce::MidiMessage::noteOn(1, 36, juce::uint8(100)), 0);

@@ -32,7 +32,7 @@ Read first:
 - `src/tools/`:
   - `syd-render`: program and hits to WAV, for tests and the comparison with the reference.
   - `syd-resampler-check`: measures the resampler (passband, images, latency, block-size independence, event timing, speed). Part of `ctest`.
-  - `syd-ui-snapshot out.png [scale] [--page N] [--width W] [--mute N] [--hover]`: the editor as a PNG without a window (page 0 = KIT, 1..6 = channel; width 1100 for a laptop size; run under `xvfb-run -a`). `--selftest` checks the processor (parameter count and order, names, state round trip, kit load, latency, block-size independence). `syd-ui-snapshot-single` does the same for Syd Drums Single. Part of `ctest` when the plugin is built.
+  - `syd-ui-snapshot out.png [scale] [--page N] [--width W] [--mute N] [--solo N] [--hover]`: the editor as a PNG without a window (page 0 = KIT, 1..6 = channel; width 1100 for a laptop size; run under `xvfb-run -a`). `--selftest` checks the processor (parameter count and order, names, state round trip, kit load, latency, block-size independence). `syd-ui-snapshot-single` does the same for Syd Drums Single. Part of `ctest` when the plugin is built.
 - `tests/`: unit tests of the core.
 
 Plugin identity: manufacturer code `Lstl`; Syd Drums `Sdrm`, `com.lloydstellar.syddrums`, LV2 URI `https://github.com/lloydstellar/syd-drums`; Syd Drums Single `Sdrs`, `com.lloydstellar.syddrumssingle`, LV2 URI `https://github.com/lloydstellar/syd-drums/single`. Never change these after a release: hosts would treat the plugins as new ones.

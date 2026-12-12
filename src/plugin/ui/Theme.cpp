@@ -108,9 +108,9 @@ LookAndFeel::LookAndFeel()
     setColour(juce::PopupMenu::headerTextColourId, pale);
     setColour(juce::PopupMenu::highlightedBackgroundColourId, red);
     setColour(juce::PopupMenu::highlightedTextColourId, white);
-    setColour(juce::TooltipWindow::backgroundColourId, ink);
+    setColour(juce::TooltipWindow::backgroundColourId, deep);
     setColour(juce::TooltipWindow::textColourId, white);
-    setColour(juce::TooltipWindow::outlineColourId, ink);
+    setColour(juce::TooltipWindow::outlineColourId, deep);
     setColour(juce::TextEditor::backgroundColourId, white);
     setColour(juce::TextEditor::textColourId, red);
     setColour(juce::TextEditor::highlightColourId, pale);
@@ -206,17 +206,30 @@ juce::Rectangle<int> LookAndFeel::getTooltipBounds(const juce::String& tipText, 
     const auto font = label(15.0f);
     const int w = juce::roundToInt(textWidth(font, tipText)) + 20;
     const int h = 26;
-    auto x = screenPos.x + 14, y = screenPos.y + 18;
-    if (x + w > parentArea.getRight())
-        x = screenPos.x - w - 6;
-    if (y + h > parentArea.getBottom())
-        y = screenPos.y - h - 6;
-    return juce::Rectangle<int>(x, y, w, h).constrainedWithin(parentArea);
+    juce::Component* anchor = tooltipAnchor.getComponent();
+    if (anchor == nullptr)
+        anchor = juce::Desktop::getInstance().getMainMouseSource().getComponentUnderMouse();
+    auto* content = anchor;
+    while (content != nullptr && content->getComponentID() != kContentId)
+        content = content->getParentComponent();
+    if (anchor != nullptr && content != nullptr && anchor != content && anchor->getWidth() < 400 && anchor->getHeight() < 200)
+    {
+        // above the control, so it never covers the value it describes
+        const auto a = content->getLocalArea(anchor, anchor->getLocalBounds());
+        int y = a.getY() - h - 4;
+        if (y < parentArea.getY())
+            y = a.getBottom() + 4;
+        return juce::Rectangle<int>(a.getCentreX() - w / 2, y, w, h).constrainedWithin(parentArea);
+    }
+    int y = screenPos.y - h - 12;
+    if (y < parentArea.getY())
+        y = screenPos.y + 20;
+    return juce::Rectangle<int>(screenPos.x - w / 2, y, w, h).constrainedWithin(parentArea);
 }
 
 void LookAndFeel::drawTooltip(juce::Graphics& g, const juce::String& text, int width, int height)
 {
-    g.fillAll(colour::ink);
+    g.fillAll(colour::deep);
     g.setColour(colour::white);
     g.setFont(label(15.0f));
     g.drawText(text, juce::Rectangle<int>(0, 0, width, height).reduced(10, 0), juce::Justification::centredLeft, false);

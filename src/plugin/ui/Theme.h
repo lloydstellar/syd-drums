@@ -64,6 +64,10 @@ public:
     void getIdealPopupMenuItemSize(const juce::String& text, bool isSeparator, int standardMenuItemHeight, int& idealWidth,
                                    int& idealHeight) override;
 
+    // The tooltip sits above the hovered control. The window's content carries this component ID;
+    // tooltipAnchor overrides the control under the mouse (for the snapshot tool).
+    static constexpr const char* kContentId = "syd-content";
+    static inline juce::Component::SafePointer<juce::Component> tooltipAnchor;
     juce::Rectangle<int> getTooltipBounds(const juce::String& tipText, juce::Point<int> screenPos, juce::Rectangle<int> parentArea) override;
     void drawTooltip(juce::Graphics&, const juce::String& text, int width, int height) override;
 

@@ -9,6 +9,7 @@
 #include "PluginProcessor.h"
 #include "Theme.h"
 
+#include <array>
 #include <functional>
 #include <map>
 #include <vector>
@@ -34,6 +35,15 @@ public:
     juce::Colour ground(int ch) const;   // red, or deep red for a muted channel
 
     void touched(juce::RangedAudioParameter* p, int ch, int target);
+
+    // hit lights: until when (Time::getMillisecondCounterHiRes) channel ch shows a hit
+    std::array<double, 6> hitFlashUntil {};
+    bool hitLit(int ch) const
+    {
+        return ch >= 0 && ch < 6 && juce::Time::getMillisecondCounterHiRes() < hitFlashUntil[size_t(ch)];
+    }
+    // a channel's tag: MUTED, SOLO, SOLO OFF (silenced by another channel's solo) or empty
+    juce::String tag(int ch) const;
     juce::RangedAudioParameter* lastTouched = nullptr;
     int lastChannel = -1, lastTarget = -1;
 
@@ -143,7 +153,14 @@ public:
     bool bipolar = false;    // the arc grows from the top
     float diameter;
     static constexpr int kLabelGap = 4;
-    int preferredHeight() const { return int(diameter) + 40; }
+    // type scale: 12 / 14 in the dense TONE and NOISE rows, 14 / 16 where there is room
+    float labelSize = 12.0f, valueSize = 14.0f;
+    void setLarge()
+    {
+        labelSize = 14.0f;
+        valueSize = 16.0f;
+    }
+    int preferredHeight() const { return int(diameter + float(kLabelGap) + labelSize + valueSize + 9.0f); }
 
 protected:
     juce::Rectangle<int> valueArea() const override;
@@ -230,6 +247,10 @@ protected:
     bool horizontalDrag() const override { return true; }
     juce::Rectangle<int> valueArea() const override { return {}; } // the level number next to it takes typing
 };
+
+// A small tag in the sketch's style: filled white (MUTED, SOLO) or outlined (SOLO OFF).
+float tagWidth(const juce::String& text);
+void drawTag(juce::Graphics& g, juce::Rectangle<float> r, const juce::String& text, juce::Colour ground, bool filled);
 
 // A text button in the sketch's style: capitals in pale red, white on hover.
 class ActionText : public juce::Component, public juce::SettableTooltipClient
