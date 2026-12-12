@@ -128,14 +128,21 @@ Following decision 5:
 
 ### Phase 8: manual and website
 
-- English manual in `docs/manual/`, built to HTML and PDF the same way as Thrift Store FM, with screenshots from `syd-ui-snapshot` and figures from real renders.
+Starts only when everything works and the interface is final, so the screenshots don't go out of date.
+
+- An extensive English manual: installation per platform, the interface tab by tab, every parameter with its range and unit, the waves and click types explained, the echo and mute groups, MIDI and DAW use (note map, Kit and Single channel modes, multi-out, the Ableton Rack presets), presets and the randomizer, and the update check.
+- Source in `docs/manual/manual.src.html`, built to HTML and **PDF** the same way as Thrift Store FM (`scripts/manual/build_manual.sh`). Screenshots are made by Syd Drums itself with `syd-ui-snapshot`; figures (envelopes, filter curves, wave spectra) come from real renders.
+- The PDF goes into every download package (phase 9) and the build script runs again after every interface change.
 - Page `lloydstellar.nl/syd-drums.html`.
 
 ### Phase 9: release
 
 - Audit the full git history of this repository for anything from the research side.
 - Go public at a beta (0.x) after the history audit, so macOS and Windows can be built for free on GitHub (decision 16). No macOS or Windows builds before that.
-- Packages: Linux (`scripts/package-linux.sh`), macOS as a `.pkg` installer that puts VST3, AU and the Standalone app in the right places (decision 16), Windows (manual workflow or Erik's PC). Each with the plugin, `INSTALL.txt`, `LICENSE.txt`, `THIRD-PARTY-NOTICES.txt` and the manual.
+- Packages for download from lloydstellar.nl, each a folder `Syd Drums <version>` with the plugin, `INSTALL.txt`, `LICENSE.txt`, `THIRD-PARTY-NOTICES.txt` and the PDF manual:
+  - macOS: `Syd-Drums-<version>-macOS.zip` with the `.pkg` installer that puts VST3, AU and the Standalone app in the right places (decision 16).
+  - Windows: `Syd-Drums-<version>-Windows.zip` (manual workflow or Erik's PC).
+  - Linux: `Syd-Drums-<version>-Linux-x86_64.tar.gz` (`scripts/package-linux.sh`).
 - Make the repository public, put the packages online, then raise `syd-drums` in `updates.json`.
 
 ### Later (1.x)
