@@ -22,6 +22,8 @@ The envelope value is `e = m * 2^-sh / 32768`. The VCA uses `m`; the tail applie
 
 Every segment end (attack reaching its goal, a decay reaching 0) also runs the noise filter coefficient update (`noise.md`, 5.1).
 
+All these words are 0 when the engine is created, `gate` included (so the first Fs/32 task sets `k = 4096` on an idle channel, which has no effect while `m = 0`). The per-note values of section 5 start at 0 with `pfac = 32768`, the weights at 0.
+
 ## 2. Time tables
 
 All tables are exact formulas: computed in double precision with `round` = round half to even, they reproduce the original's integers in every entry.
@@ -85,11 +87,11 @@ This is the Taylor series of `exp(x/32768)` with 1/6, 1/24, 1/120 as 5461, 1365,
 
 ## 3. Weights for Dec Lo
 
-With `v` the trigger velocity (Q15):
+The weights are computed at each trigger from the attack target `target` of section 5, step 4 (Q15). On a hit into a channel whose envelope is below the velocity, or during a running attack, the target is the velocity `v`; on a softer re-hit into a sounding envelope it is `m + v/4`, so the re-hit uses the weights of that higher level.
 
 ```
 Dec Lo OFF:  wD = 32767, wL = 0
-otherwise:   t  = max(0, v - 8192)
+otherwise:   t  = max(0, target - 8192)
              t  = sat16(rnd( 2 * P(t, 21845) ))         (t * 4/3, the doubling before the rounding)
              wD = qsq(t)
              wL = 32767 - wD
@@ -147,7 +149,7 @@ On every trigger (a note start or an echo repeat, `voice.md` and `echo.md`):
 2. Renormalise down (section 9).
 3. `peak = v` if `v > peak`, else `peak + (v >> 2)`; a sum above 32767 gives 32767.
 4. If `thr == 0`: `target = v` if `v > m`, else `m + (v >> 2)` with the same clip. Otherwise `target = v`. Set `thr = target`.
-5. Compute the weights (section 3) and the per-note values:
+5. Compute the weights (section 3, from `target`) and the per-note values:
 
 ```
 lin    = xf32(L_D, L_L)
@@ -247,6 +249,8 @@ In reference mode the original's behaviour applies: after the parameter block is
 - Ad mode, fall running: if `gate >= 0`, `gate = hold` (the hold restarts); `k = kd`; `c = mul32(target, lin) << sh` (scaled up to the current exponent, saturating).
 - LFO/CLP modes: if `ncyc >= 0`, `cycles = ncyc` (the cycle counter is reloaded). The current segment's `k` and `c` are kept.
 
+Switching Dec Lo to OFF is the exception: it only sets the Dec Lo weight to 0 for the next trigger. The block is not rebuilt and none of the reloads above happen. Every other value of any of these parameters, Dec Lo 1..51 included, rebuilds the block and runs the reloads, also on an idle channel (with `m = 0` they have no audible effect).
+
 ## 12. Behaviours to keep
 
 - Retriggering never restarts the attack from 0. A fast retrigger at lower velocity adds `v/4` to the current level, clipped at 1.0.
@@ -255,4 +259,4 @@ In reference mode the original's behaviour applies: after the parameter block is
 
 ## 13. Remaining gaps
 
-1. **Live edits** (section 11, reference mode only) are read from the original's logic but not yet run in the reference emulator.
+None. The live edits of section 11 were checked against the reference emulator (December 2026), together with the rest of this file.

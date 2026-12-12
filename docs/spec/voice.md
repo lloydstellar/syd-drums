@@ -64,7 +64,7 @@ Between the points the interpolation differs from the formula `g` (by up to 751 
 | `v / 2` | amplitude of the sine-family tone models (`tone-common.md`) |
 | `v^2` (`qsq(v)`) | click excitation (`click.md`) |
 | `v^4` | pitch punch PUP/Pdn (`tone-common.md`) |
-| `w = (max(0, v - 0.25) / 0.75)^2` | Dec Lo crossfade, noise and tone (`envelopes.md`, `tone-common.md`) |
+| `w = (max(0, x - 0.25) / 0.75)^2` | Dec Lo crossfade. For the noise envelope `x` is the attack target, which is `v` except on a softer re-hit into a sounding envelope (`envelopes.md` 3); for the tone see `tone-common.md` |
 
 ## 4. Timing of note starts (decision 8)
 
@@ -109,6 +109,7 @@ Retriggering a sounding channel never fades or resets it:
   The click of a choked channel is not cut. The hit channel itself starts normally and keeps its own pending repeats.
 - **Group with exactly one member**: a hit on it cancels the pending echo repeats of all other channels and leaves their sounding voices alone.
 - Timing: the choke is applied at the same boundary as the hitting channel's voice start, before it (step 2 above). The original applies it with a few milliseconds of non-deterministic delay; that is not reproduced.
+- Starts at the same boundary are handled in order, each hit choking first: when two members are hit together, the later one chokes the earlier one, and an echo repeat of a member that starts after a choking hit at that boundary is not choked. In the original every choke comes after all starts of the boundary, so two members hit together both die and such a repeat is cut. Syd Drums keeps the ordered behaviour (the last hit wins).
 
 ## 8. Things the plugin does not take from the original
 

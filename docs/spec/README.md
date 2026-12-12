@@ -170,7 +170,7 @@ Everything not listed here is exact against the original's logic as recorded in 
 | 1 | all | Low bits of a mixed signed/unsigned multiply into the accumulator, and the fractional divide rounding | Taken from the chip maker's documentation; matches the reference emulator, never measured on hardware. At most 1 LSB per operation |
 | 2 | noise.md | State of noise filter section 2 for the one-section types (the original feeds it an unrelated memory word) | Not reproducible; only affects the first moments after switching to a two-section type on a sounding channel |
 | 3 | noise.md | Channels 2/4/6 noise word as `hi XOR lo` | Rests on one reading of an instruction's operand order, confirmed only in emulation |
-| 4 | envelopes.md | Live edits of hit-shaping parameters on a sounding note (reference mode only) | Read from the original's logic, not yet run in the emulator |
+| 4 | envelopes.md | (closed) Live edits of hit-shaping parameters on a sounding note | Checked against the reference emulator in December 2026; switching Dec Lo OFF turned out not to rebuild anything |
 | 5 | tone-tbridge-ring.md | t1 sweep starts at 3x or 2x the pitch | Depends on gap 1 (whether the unsigned multiply into the accumulator is shifted in fractional mode); the only place where that detail is audible. The spec follows the documented behaviour (3x) |
 | 6 | tone-common.md, tone-partials.md | Timbre Decay factor `q(td)` | No closed form found; fitted piecewise polynomial, stored value off by 1 LSB in 21 of 51 entries, its reciprocal by up to 2 LSB in 25 |
 | 7 | tone-cymbal.md | C1/C2 resonator coefficient pairs | Degree-5 fits within 1 LSB (21 of 200 values off by 1) |
