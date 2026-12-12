@@ -34,15 +34,27 @@ Each channel is one voice. This file covers how note events reach a channel, how
 
 Each channel has a **Velocity Curve**: LIN, LOG 1, LOG 2, LOG 3, OFFSET 1, OFFSET 2 (the original's d.Lin, d.L1..L3 and d.OL1..OL2). LIN is the default and is exactly the MIDI path above (no change). The other five are the original's pad curves: LOG 1..3 compress the dynamics (soft hits louder), OFFSET 1..2 add a fixed level with little dynamics left.
 
-A curve is a table `T[0..32]` of 33 Q15 points, applied to `v` as:
+A curve is a table `T[0..32]` of 33 Q15 points:
 
 ```
-i = v >> 10                 0..31
-f = v & 1023
-v' = T[i] + round((T[i+1] - T[i]) * f / 1024)
+T[i] = min(32767, round(32768 * g(min(i, 31) / 31)))        i = 0..32
+
+LOG 1     g(x) = ln(1 + 5x) / ln 6
+LOG 2     g(x) = ln(1 + 40x) / ln 41
+LOG 3     g(x) = ln(1 + 450x) / ln 451
+OFFSET 1  g(x) = 0.3 + 0.7x
+OFFSET 2  g(x) = 0.6 + 0.4x
 ```
 
-The original only uses these curves on its pads, never on MIDI, so this interpolation rule is ours and there is nothing to match bit for bit. The 33 points of each curve are gap 1.
+Computed in double precision this reproduces the original's five tables exactly. Point 32 repeats point 31 (32767), so every curve reaches full scale at `v = 31 * 1024 = 31744` and stays there. The curve is applied to `v` by linear interpolation, as the original does for its pads:
+
+```
+i  = v >> 10                                   0..31
+f  = (v & 1023) << 6                           unsigned 16-bit fraction
+v' = T[i] + floor((T[i+1] - T[i]) * f / 65536)
+```
+
+Between the points the interpolation differs from the formula `g` (by up to 751 LSB for LOG 2 and 4587 LSB for LOG 3 at low velocity); use the table, not `g(v)`. The original only uses these curves on its pads, never on MIDI; applying them to MIDI is our choice (decision 4).
 
 ### 3.3 Where velocity goes
 
@@ -71,7 +83,7 @@ For a trigger of channel `c` with MIDI velocity `vel` (from MIDI or audition):
 2. **Mute group choke** (section 7), only for MIDI hits and auditions with `vel >= 17`, never for echo repeats.
 3. **Echo record** for this hit: append to the echo queue (`echo.md`). Not done for echo repeats.
 4. **Latch** the channel's hit-shaping parameters (`parameters.md`, column "Read" = hit). Echo repeats latch too, so automation between repeats affects later repeats.
-5. **Noise envelope** trigger (`envelopes.md`, section 3). An echo repeat during a running attack skips this step.
+5. **Noise envelope** trigger (`envelopes.md`, section 5). An echo repeat during a running attack skips this step.
 6. **Click** trigger (`click.md`, section 4).
 7. **Tone** start with the pitch offset (`tone-common.md`).
 
@@ -91,7 +103,7 @@ Retriggering a sounding channel never fades or resets it:
 - Each channel has a **Mute Group** flag. A kit has one mute group: the set of channels with the flag on.
 - Choke happens on MIDI hits and auditions with `vel >= 17` (MIDI velocity, before the curve). Echo repeats never choke.
 - **Group of two or more members**: a hit on a member makes every other member:
-  - release its noise envelope fast (`envelopes.md`, section 7, about 5.4 ms from full level) and clear its noise filter states;
+  - release its noise envelope fast (`envelopes.md`, section 10, 2.3 to 2.8 ms from full level) and clear its noise filter states;
   - release its tone envelope fast (`tone-common.md`);
   - lose all its pending echo repeats.
   The click of a choked channel is not cut. The hit channel itself starts normally and keeps its own pending repeats.
@@ -103,7 +115,6 @@ Retriggering a sounding channel never fades or resets it:
 - The original's per-channel MIDI channels for drum notes and its global MIDI channel default 10, its default notes 60, 62, 64, 65, 67, 69, its trigger inputs and pad sensitivity settings. Decision 4 replaces them with the note map above.
 - The 1/1250 s event serialisation and the 16-frame start grid (kept only in reference mode).
 
-## Exactness gaps
+## 9. Remaining gaps
 
-1. **Pad velocity curves.** The five curves have 33 points each. The research notes describe them as `round(32767 * g(i/31))` with a function `g` that is not in the clean material, and the point values are not available here. Needed: the 33 numbers per curve (allowed as design parameters) or an exact formula. Note also the odd normalisation `i/31` for 33 points; confirm which index maps to full scale.
-2. **Reference mode**: the phase of the 1/1250 s serialisation relative to the frame counter is not known; tests should avoid notes closer than 0.8 ms apart, or set the phase explicitly.
+None for the sound. In reference mode the phase of the 1/1250 s event serialisation relative to the frame counter is a test setting, like the echo clocks (`echo.md`, section 7); tests either keep notes at least 0.8 ms apart or set the phase.

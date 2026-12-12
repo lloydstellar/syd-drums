@@ -1,156 +1,258 @@
 # Noise envelope
 
-The noise envelope `e` of a channel drives two things only: the noise VCA and the noise filter cutoff (`noise.md`). The tone amplitude envelope (Tone Decay, Tone Decay Type E/L, Tone Dec Lo) belongs to the tone models and is described in `tone-common.md`.
+The noise envelope `e` of a channel drives two things only: the noise VCA and the noise filter cutoff (`noise.md`). The tone amplitude envelope (Tone Decay, Tone Decay Type E/L, Tone Dec Lo) belongs to the tone models and is described in `tone-common.md`, but it uses the time tables and the Dec Lo weights defined here.
 
-Conventions are in `README.md`. In this file `v` is the hit velocity after the velocity curve, as a real number 0..1 (Q15 / 32768; `voice.md`), and a **tick** is one step of the Fs/2 task group (F2 = 19,042.97 Hz, 52.5 us).
+Conventions are in `README.md`; `P(a, b)` is the fractional product as in `noise.md`. In this file `v` is the hit velocity after the velocity curve, as a Q15 word (`voice.md`), and a **tick** is one step of the Fs/2 task group (F2 = 19,042.97 Hz, 52.5 us).
 
 ## 1. Representation and timing
 
-- Functionally `e` is a real number in 0..1. It is updated once per tick and held for the two frames in between.
-- The original keeps `e` as a 16-bit mantissa with an exponent of up to 16, renormalised in the Fs/256 task group (149 Hz), so that long exponential decays keep their resolution down to about -186 dB. The value is `e = V / 2^31 * 2^-sh`. The word-level rules for this representation are gap 2 below.
-- Every segment end (attack reaching its target, a hold ending, a cycle reaching 0) also triggers a recompute of the noise filter cutoff (`noise.md`, 5.4).
+The envelope is kept as a block-floating value:
 
-## 2. Time tables, as formulas
+| Word | Meaning |
+|---|---|
+| `V` | 32-bit, unsigned arithmetic mod 2^32. Its top half `m = hi16(V)` (read as signed) is the **mantissa** in Q15; the low half is a fraction below the mantissa LSB |
+| `sh` | exponent 0..16 |
+| `k` | multiplicative step coefficient, unsigned 16-bit |
+| `c` | linear step, 32-bit two's complement (in units of `V`) |
+| `thr` | current segment goal (signed 16-bit), 0 during a decay |
+| `gate` | hold counter in Fs/32 steps, -1 = idle |
+| `cycles`, `peak`, `target` | LFO/CLP cycle counter, running cycle peak, target of the last trigger |
 
-All envelope times derive from one master decay time per Decay value `d = 0..50`, expressed in ticks:
+The envelope value is `e = m * 2^-sh / 32768`. The VCA uses `m`; the tail applies `2^-sh` (`noise.md`, section 1). Renormalisation (section 9) doubles `m` and increments `sh` while a decay is small, so long exponential decays keep their resolution down to about -186 dB.
+
+Every segment end (attack reaching its goal, a decay reaching 0) also runs the noise filter coefficient update (`noise.md`, 5.1).
+
+## 2. Time tables
+
+All tables are exact formulas: computed in double precision with `round` = round half to even, they reproduce the original's integers in every entry.
+
+### 2.1 Decay family (Decay value d = 0..50)
+
+One master length in ticks, as a real number:
 
 ```
-T_dec(d)  = 0.0353649 * 1.1146293^d - 0.0333705  seconds        (fit, max error 0.15 %)
-DT[d]     = T_dec(d) * F2                                        master decay length in ticks
-XI[d]     = round(0.21509 * DT[d])                               exponential decay index, 0..32768
-GS[d]     = round(DT[d] / 16)                                    gate hold, in Fs/32 steps
-LS[d]     = 2^32 / DT[d]                                         linear slope (within 0.3 %)
+tau(d) = 38.0859375 + 673.91886 * (1.1146037952^d - 1)
 ```
 
-`T_dec` is 2.0 ms at d = 0, 71 ms at 10, 0.28 s at 20, 0.50 s at 25, 0.88 s at 30, 2.68 s at 40, 8.0 s at 50.
+(`tau(0)` is 2 ms, `tau(50)` is 8.000 s; 71 ms at 10, 0.28 s at 20, 0.50 s at 25, 0.88 s at 30, 2.68 s at 40.) From it:
 
-Attack time for Attack `a = 1..50`:
+| Table | Formula | Used for |
+|---|---|---|
+| decay length `DL[d]` | `round(tau(d))` | LFO/CLP cycle counts |
+| gate hold `GS[d]` | `round(tau(d) / 16)` | G decay hold, in Fs/32 steps |
+| linear slope `LS[d]` | `round(2^32 / tau(d))` | L decay; also the tone models' linear decay |
+| exponential index `XI[d]` | `min(32767, round(0.2150915 * tau(d)))` | E decay (index into `K`); also the tone models |
 
-```
-T_att(a) = 0.0201995 * 1.0964782^a - 0.0199495  seconds          (fit, within 9 us)
-T_att(0) = 2.2 ticks = 0.12 ms
-```
-
-That is 2.2 ms at a = 1, 31 ms at 10, 0.18 s at 25, 0.78 s at 40, 2.0 s at 50. Per tick the value rises by `(target - start) * AS[a] / 2^31`, with `AS[a] = 2^31 / (T_att(a) * F2)`.
-
-Exponential decay coefficients, a table of 1025 entries:
+### 2.2 Exponential coefficient table K (1025 entries)
 
 ```
 K[0] = 3500
-K[i] = round(65536 * (1 - exp(-4.1447 / (152.48 * i))))         i = 1..1024 (max error 4 LSB)
+K[i] = round(1802 / (i + 0.0278))        i = 1..1024
 ```
 
-`K[i] = 2` from `i = 721` on. 4.1447 = ln(10^(36/20)): the coefficient is designed so the envelope falls 36 dB in about `152.48 * i` ticks.
+`K[i] = 2` from `i = 721` on. A decay with coefficient `K[i]` per tick falls 36 dB in about `151 * i` ticks. The tone models use the same table (`tone-common.md`).
 
-Cycle period for the LFO and clap modes, Rate `a = 0..50`:
+### 2.3 Attack (Attack a = 0..50, Atk Mode Ad)
 
 ```
-f_LFO(a) = 17.6169 * 1.0500797^a - 2.60869  Hz                   (fit, max error 0.34 %)
-P(a)     = F2 / f_LFO(a), an integer number of ticks             1269 at a = 0 ... 333 at 25 ... 95 at 50
-r(a)     = 2^31 / P(a)                                           ramp slope (within 0.4 %)
+tau_a(a) = 4.7607421875 + 384.65847 * (1.096478190142^a - 1)     ticks, a = 1..50
+AS[a]    = round(2^31 / tau_a(a))                                 a = 1..50
+AS[0]    = 980612377                                              (about 2.19 ticks)
 ```
 
-## 3. Trigger, attack and velocity
+That is 0.25 ms + a curve reaching 2.0 s at a = 50: 2.2 ms at a = 1, 31 ms at 10, 0.18 s at 25, 0.78 s at 40. `AS[0]` is a design constant of the original, not on the curve.
+
+### 2.4 Cycle period (Rate a = 0..50, LFO and CLP modes)
+
+```
+f(a)  = 15 + 185 * (1.05^a - 1) / (1.05^50 - 1)      Hz, 15.0 at a = 0 to 200.0 at a = 50
+r[a]  = round(2^31 * f(a) / F2)                       ramp slope
+Pd[a] = round(F2 / f(a))                              period in ticks (1270 at a = 0, 333 at 25, 95 at 50)
+```
+
+### 2.5 Peak factor E(n) for the LFO/CLP exponential types
+
+`E(n)` is about `32768 * 10^(-1.8 / n)` (a fall of 36 dB over `n` cycles), computed as:
+
+- `n = 0..4`: `E(0) = 1`, and `E(n) = round(32768 * 10^(-1.8 / n))` for `n = 1..4` (519, 4125, 8231, 11627).
+- `n >= 5`: `x = trunc(-135812 / n)` (16-bit; -135812 is `-4.1447 * 32768`). With `x2 = qmul(x, x)`, `x3 = qmul(x, x2)`, `x4 = qmul(x2, x2)`, `x5 = qmul(x2, x3)`, `x6 = qmul(x, x5)`, `x7 = qmul(x, x6)`:
+
+```
+E(n) = sat16(rnd( 2^31 + x*2^16 + P(x2, 16384) + P(x3, 5461) + P(x4, 1365) + P(x5, 273) + P(x, x6) + P(x, x7) ))
+```
+
+This is the Taylor series of `exp(x/32768)` with 1/6, 1/24, 1/120 as 5461, 1365, 273, except that the last two terms are taken at full weight (`x^7` and `x^8` instead of `x^6/720` and `x^7/5040`). That slip is part of the original's sound for small `n` and is kept.
+
+## 3. Weights for Dec Lo
+
+With `v` the trigger velocity (Q15):
+
+```
+Dec Lo OFF:  wD = 32767, wL = 0
+otherwise:   t  = max(0, v - 8192)
+             t  = sat16(rnd( 2 * P(t, 21845) ))         (t * 4/3, the doubling before the rounding)
+             wD = qsq(t)
+             wL = 32767 - wD
+```
+
+`wD` is the weight of Decay and `wL` the weight of Dec Lo. At `v <= 0.25` Dec Lo replaces Decay completely; MIDI velocity 127 (`v = 32512`) still gives `wD = 32088`, about 2 % Dec Lo. Stored Dec Lo values: 0 = OFF, `n = 1..51` means display value `n - 1` and table index `n - 1`. When Dec Lo is switched OFF, the last Dec Lo table values stay in the parameter block but get weight 0.
+
+The crossfade is applied to the table values, not to the curves, with these two operations (16-bit values `a`, `b`; 32-bit values `A`, `B`):
+
+```
+xf16(a, b) = sat16(rnd( P(wD, a) + P(wL, b) ))
+xf32(A, B) = floor(wD * lo(A) / 2^15) + 2 * wD * hi(A) + floor(wL * lo(B) / 2^15) + 2 * wL * hi(B)
+```
+
+In `xf32`, `lo` is the unsigned low half and `hi` the signed high half; the sum is kept as a 32-bit word whose high half saturates to 16 bits.
+
+## 4. Parameter block
+
+When a hit-shaping parameter changes, the channel's parameter block is rebuilt. Each entry has a Decay value and a Dec Lo value (subscripts D and L); `d` = Decay, `l` = Dec Lo index. All entries not listed are 0.
+
+Atk Mode **Ad**:
+
+| Entry | E | L | G |
+|---|---|---|---|
+| rise slope `S` | `-AS[a]` | `-AS[a]` | `-AS[a]` |
+| exp index `X_D, X_L` | `XI[d], XI[l]` | 0 | 0 |
+| linear slope `L_D, L_L` | 0 | `LS[d] >> 1, LS[l] >> 1` | 0 |
+| hold `H_D, H_L` | -1, -1 | -1, -1 | `GS[d], GS[l]` |
+
+Atk Mode **LFO1..3, CLP1..9** (`r = r[a]`, `Pd = Pd[a]`, `Td = DL[d]`, `Tl = DL[l]`, `/` = signed division truncating toward 0):
+
+| Entry | LFO1 | LFO2 | LFO3 | CLP1..9 |
+|---|---|---|---|---|
+| rise slope `S` | `-2^29` | `-r` | `-2r` | `-2^29` |
+| linear slope `L_D, L_L` | `r, r` | `2^26, 2^26` | `2r, 2r` | `r, r` |
+| tail coefficient `Kt` | 0 | 0 | 0 | 198, 119, 81, 59, 44, 34, 26, 20, 16 |
+| tail slope `Ct` | `r` | `2^26` | `2r` | 0 |
+| hold `H_D, H_L` | -1, -1 | -1, -1 | -1, -1 | -1, -1 |
+
+plus, by decay type (`N_D` from `Td`, `N_L` the same with `Tl`):
+
+| Type | cycles `Y_D` | peak-factor count `Q_D` | peak step `B_D` |
+|---|---|---|---|
+| E, LFO | 32767 | `max(1, Td / Pd)` | 0 |
+| E, CLP | `Td / Pd` | `max(1, 3 * Td / Pd)` | 0 |
+| L, LFO | 32767 | 0 | `min(32767, 32767 * Pd / Td)` |
+| L, CLP | `Td / Pd` | 0 | `min(32767, 32767 * Pd / Td) / 2` |
+| G | `Td / Pd` | 0 | 0 |
+
+## 5. Trigger
 
 On every trigger (a note start or an echo repeat, `voice.md` and `echo.md`):
 
-- **Target.** If the envelope is in silence or in a decay: `target = v` when `v > e`, otherwise `target = e + v/4`, clipped at 1.0. If an attack is running: `target = v`. The envelope always starts from its current value; it is never reset to 0.
-- **Running peak** (used by the LFO and clap cycles): `peak = v` when `v > peak`, otherwise `peak + v/4`, clipped at 1.0.
-- **Echo repeats** behave like a new trigger, except that a repeat arriving while the attack is still running is ignored by the envelope (the other parts of the voice still trigger).
+1. An **echo repeat** while `thr != 0` (an attack running, which in LFO/CLP modes includes every rise) is ignored by the envelope. The other parts of the voice still trigger.
+2. Renormalise down (section 9).
+3. `peak = v` if `v > peak`, else `peak + (v >> 2)`; a sum above 32767 gives 32767.
+4. If `thr == 0`: `target = v` if `v > m`, else `m + (v >> 2)` with the same clip. Otherwise `target = v`. Set `thr = target`.
+5. Compute the weights (section 3) and the per-note values:
 
-**Atk Mode Ad.** The attack is a straight line from the current value to the target. Its duration is `T_att(a)` whatever the distance. The segment ends on the first tick that reaches or passes the target; the value is then set exactly to the target and the decay starts from that peak `p`.
+```
+lin    = xf32(L_D, L_L)
+hold   = xf16(H_D, H_L)
+kd     = (X_D == 0) ? 0 : K[ xf16(X_D, X_L) >> 5 ]       the index read as unsigned 16-bit
+bstep  = xf16(B_D, B_L)
+ncyc   = xf16(Y_D, Y_L)
+pfac   = (Q_D == 0) ? 32768 : E( xf16(Q_D, Q_L) ) + 1   used as a positive factor in Q15
+```
 
-## 4. Decay (Atk Mode Ad)
+6. `w = target - m` (16-bit), `w = 1` if it is 0. `c = mul32(w, S)`, `k = 0`, `cycles = ncyc`, `gate = -1`.
 
-The Decay Type selects one of three shapes. In each, the "Decay value" is the Dec Lo crossfade of Decay and Dec Lo (section 5).
+with `mul32(w, A) = floor(w * A / 2^15)` for a signed 16-bit `w` and a 32-bit `A`, kept as a 32-bit word whose high half saturates to 16 bits.
 
-**E (exponential).** Per tick `e <- e * (1 - k / 65536)` with `k = K[floor(X / 32)]`, where `X` is the crossfaded exponential index `XI`. The decay falls 36 dB in about `152.5 * i` ticks, close to `T_dec(d)` up to d = 30. For longer decays the integer coefficient makes the decay shorter than nominal: measured -36 dB times are 4.1 ms (d = 0), 71 ms (10), 0.49 s (25), 2.85 s (40, nominal 2.68 s), 7.13 s (50, nominal 8.0 s). -60 dB comes at 1.667 times the -36 dB time. It never reaches exactly 0.
+The envelope always starts from its current value; it is never reset to 0. With the Ad rise slope the attack takes `tau_a(a)` ticks whatever the distance.
 
-**L (linear).** A straight line from `p` to 0 in `DT` ticks: the value drops by `p * LS / 2^32` per tick, using the crossfaded slope. At 0 the envelope stops.
+## 6. Ticks and segment ends
 
-**G (gated).** The value holds at `p` for `GS` steps of the Fs/32 group (0.84 ms each, so about `T_dec`), counted from the end of the attack, using the crossfaded hold. Then it releases exponentially by `e <- e * (1 - 1/16)` per tick (time constant 0.81 ms, -60 dB after about 5.6 ms).
+### 6.1 Every tick (Fs/2)
+
+```
+dV = (k * u16(m) + c) mod 2^32           u16(m): the mantissa read as unsigned
+V  = (V - dV) mod 2^32
+w  = m >> sh                             signed shift of the new mantissa
+if dV >= 0 (as signed 32-bit):  segment end if thr > w        (falling)
+else:                           segment end if u16(w) > u16(thr)   (rising, unsigned compare)
+```
+
+So `k` gives an exponential fall of `k / 65536` per tick and `c` a linear step of `c / 2^16` Q15 units per tick (negative `c` rises).
+
+### 6.2 Segment end
+
+```
+w0 = thr ;  m = thr (fraction kept) ;  run the noise coefficient update
+thr = 0 ;  k = kd ;  c = mul32(w0, lin)
+if w0 != 0:                                       end of a rise
+    gate = hold
+    if LFO/CLP mode and cycles <= 0:  k = Kt ;  c = Ct          last cycle: tail
+    stop
+gate = -1                                         a fall reached 0
+if cycles == 0: stop                              (also the end of every Ad decay)
+renormalise down (section 9)
+p = floor( (pfac * peak - bstep * target) / 32768 ), at least 0, at most 32767
+if p == 0: cycles = 0
+thr = p ;  peak = p ;  c = mul32(p, S) ;  k = 0   start the next rise
+cycles = cycles - 1 ;  if cycles == 0: peak = 0
+```
+
+### 6.3 Gate (Fs/32)
+
+`gate > 0`: `gate - 1`. `gate == 0`: `k = 4096`, the low half of `c` is set to 0, `gate = -1`.
+
+## 7. Resulting shapes (Atk Mode Ad)
+
+- **Attack**: a straight line to the target; it ends on the first tick that reaches or passes the target and the value is then set exactly to it.
+- **E**: `m <- m - m * kd / 65536` per tick with `kd = K[X >> 5]`, `X` the crossfaded exponential index. -36 dB comes after about `151 * X/32` ticks; measured -36 dB times: 4.1 ms (d = 0), 71 ms (10), 0.49 s (25), 2.85 s (40), 7.13 s (50). -60 dB comes at 1.667 times the -36 dB time. Renormalisation keeps the fall going far below the mantissa LSB.
+- **L**: a straight line from the peak `p` to 0 in about `tau(d)` ticks (`p * LS / 2^32` per tick, crossfaded). At 0 it stops.
+- **G**: holds at `p` for the crossfaded `GS` steps of the Fs/32 group (0.84 ms each), counted from the end of the attack. Then `k = 4096`: an exponential release of 1/16 per tick (time constant 0.81 ms, -60 dB after about 5.6 ms).
 
 There is no note-off. MIDI note-off is ignored; "gate" only refers to the G decay type.
 
-## 5. Dec Lo (low-velocity decay)
+## 8. LFO1..3 and CLP1..9 (resulting shapes)
 
-```
-x  = max(0, v - 0.25)                    Q15: max(0, v - 8192)
-w1 = min(1, x * 4/3)                     Q15: sat16(rnd(2 * (x * 21845)))     21845 / 32768 = 2/3
-w  = w1^2                                Q15: qsq(w1)
-```
+The Attack knob is a Rate and selects `Pd[a]` (15.0 Hz to 200 Hz). Each cycle is a rise from 0 to the cycle peak and a fall back to 0 (section 6.2); the next cycle starts when the fall reaches 0.
 
-`w` is the weight of Decay and `1 - w` the weight of Dec Lo. With Dec Lo OFF, `w = 1`. At `v <= 0.25` Dec Lo replaces Decay completely; at `v = 1` Decay applies alone.
-
-The crossfade is applied to the table values, not to the curves:
-
-| Decay type / mode | Crossfaded quantity |
-|---|---|
-| E | the exponential index `XI` (before the `K` lookup) |
-| L | the slope `LS` |
-| G | the hold `GS` |
-| LFO and CLP | the cycle count `n`, the per-cycle peak decay and the linear peak step (section 6) |
-
-Dec Lo uses the same decay type as Decay. Stored Dec Lo values: 0 = OFF, `n = 1..51` means display value `n - 1` and table index `n - 1`.
-
-## 6. LFO1..3 and CLP1..9
-
-In these modes the Attack knob is a Rate and selects the cycle period `P(a)` (15.0 Hz to 200 Hz). The envelope runs in cycles; each new cycle starts when the previous one reaches 0. Shapes, relative to the cycle peak `p_k`:
-
-| Mode | Rise | Fall | Measured cycle length |
+| Mode | Rise | Fall | Cycle length |
 |---|---|---|---|
-| LFO1 (saw down) | 4 ticks (0.21 ms) | linear to 0 in `P` | about `P + 6` ticks |
-| LFO2 (saw up) | linear in `P` | 32 ticks (1.7 ms) | about `P + 34` ticks |
-| LFO3 (triangle) | linear in `P/2` | linear in `P/2` | about `P + 2` ticks |
-| CLP1..9 | 4 ticks | linear to 0 in `P` | about `P + 6` ticks |
+| LFO1 (saw down) | 4 ticks (slope `2^29`) | linear in `Pd` | about `Pd + 6` ticks |
+| LFO2 (saw up) | linear in `Pd` | 32 ticks (slope `2^26`) | about `Pd + 34` ticks |
+| LFO3 (triangle) | linear in `Pd/2` | linear in `Pd/2` | about `Pd + 2` ticks |
+| CLP1..9 | 4 ticks | linear in `Pd` | about `Pd + 6` ticks |
 
-The extra ticks come from the segment-end detection (a segment ends on the first tick that reaches or passes its goal). Ramps use the slope `r(a)` scaled by the cycle peak.
+The extra ticks come from the segment-end test. Peak per cycle: LFO-E multiplies by `E(n)/32768` with `n = Td/Pd` (so -36 dB after the crossfaded decay time) and cycles until the peak rounds to 0; LFO-L drops by a fixed `bstep * target / 32768` per cycle; LFO-G and CLP-G keep a constant peak for `Td/Pd + 1` cycles; CLP-E uses `n = 3 Td/Pd` (about -12 dB over the burst); CLP-L uses half the LFO step (about -6 dB). In CLP modes the fall of the last cycle uses the tail coefficient `Kt`: an exponential tail of time constant 17.4, 28.9, 42.5, 58.3, 78.2, 101, 132, 172, 215 ms for CLP1..9, independent of velocity, Decay and Dec Lo.
 
-With `T` = the crossfaded master decay time (`T_dec` of Decay and Dec Lo, section 5) and `n = floor(T / P)`:
+Worked example (Rate 25, Decay 20): `Pd = 333` ticks (17.5 ms), `Td = 5266`, `n = 15`, so 16 peaks. LFO-E peaks fall by 0.759 per cycle; CLP-E peaks by 0.912 per cycle.
 
-| Mode + type | Behaviour |
-|---|---|
-| LFO, E | each peak is the previous one times `exp(-4.1447 / n)`, so -36 dB after `T`; keeps cycling until the peak rounds to 0 |
-| LFO, L | each peak drops by `p0 * floor(32767 * P / T) / 32768` (`p0` = first peak), a linear decline to 0 in about `n` cycles |
-| LFO, G | `n + 1` cycles at constant peak, then stops |
-| CLP, E | `n + 1` saw cycles, peak factor `exp(-4.1447 / (3 n'))` per cycle with `n' = floor(3 T / P)`, so -12 dB over the burst |
-| CLP, L | `n + 1` cycles, the peak drops by `p0 * floor(32767 * P / T) / 65536` per cycle (about -6 dB over the burst) |
-| CLP, G | `n + 1` cycles at constant peak |
+## 9. Renormalisation
 
-For E types `n` is at least 1. For L and G, `T < P` gives `n = 0`: one cycle, then the tail (CLP) or the end (LFO).
+- **Up** (Fs/256 group, `n ≡ 128 (mod 256)`): if `thr == 0` and `m < 16384` and `sh < 16`: `sh = sh + 1`; `c = 2c` (high half saturating); `m = 2m` (16-bit shift of the high half only, the low half of `V` is not shifted); the noise filter states `lp`, `d1`, `d2`, `bp` of both sections are doubled (saturating). `hp` is not touched; it is recomputed every frame.
+- **Down** (at every trigger, and at a segment end that starts a new cycle): `c = c >> sh` (arithmetic, high half saturating); `m = sat16(rnd(m * 2^16 >> sh))`; the same four filter states per section become `sat16(rnd(s * 2^16 >> sh))`; `sh = 0`.
 
-**Clap tail ("reverb phase").** In CLP modes the fall of the last cycle is exponential instead of linear: `e <- e * (1 - k / 65536)` per tick with
+## 10. Choke release (mute group)
 
-| Mode | CLP1 | CLP2 | CLP3 | CLP4 | CLP5 | CLP6 | CLP7 | CLP8 | CLP9 |
-|---|---|---|---|---|---|---|---|---|---|
-| k | 198 | 119 | 81 | 59 | 44 | 34 | 26 | 20 | 16 |
-| time constant (ms) | 17.4 | 28.9 | 42.5 | 58.3 | 78.2 | 101 | 132 | 172 | 215 |
+When a channel is choked by another member of its mute group (`voice.md`), its noise envelope words are set to `c = 2^23` (a linear step of 1/256 of the mantissa scale per tick), `k = 1024` (1/64 per tick), `gate = 0`, `thr = 0`, and the per-note values to `ncyc = 0`, `pfac = 0`, `bstep = 32767`. The noise filter states `lp`, `d1`, `d2`, `bp` of both sections are cleared. The exponent `sh` is left as it is.
 
-The tail does not depend on velocity, Decay or Dec Lo.
+The release therefore runs at `m <- m - m/64 - 128` per tick until the channel's next Fs/32 task, where the gate (section 6.3) switches `k` to 4096: from then on `m <- m - m/16 - 128`. When `m` crosses 0 the segment end stops the envelope (`cycles` ends at 0). From full level the fade takes 2.3 to 2.8 ms, depending on where the choke falls relative to the Fs/32 task. (An earlier note gave 5.4 ms; that ignored the switch to 1/16.)
 
-Worked example (Rate 25, Decay 20): `P = 333` ticks (17.5 ms), `T = 0.277 s`, `n = 15`, so 16 peaks. LFO-E peaks fall by a factor 0.759 per cycle; CLP-E peaks by 0.912 per cycle.
+A new trigger on the choked channel starts normally from the current value.
 
-## 7. Choke release (mute group)
-
-When a channel is choked by another member of its mute group (`voice.md`), its noise envelope switches to a fast release: per tick `e <- e - e/64 - 1/256` (of full scale), stopping at 0. From full level this takes about 103 ticks (5.4 ms). At the same moment the noise filter states of that channel are cleared. A new trigger on the choked channel starts normally from the current value.
-
-## 8. Live edits
+## 11. Live edits
 
 In normal mode the hit-shaping parameters (Attack/Rate, Atk Mode, Decay, Decay Type, Dec Lo, Filter Env) are latched at each trigger, so turning a knob affects the next hit (`parameters.md`, column "Read").
 
-In reference mode the original's behaviour applies: turning an envelope knob while a note sounds recomputes the note's values with the velocity weights of the last trigger. In Ad mode during the attack, the attack slope jumps to the speed it would have for a full-scale distance; during the decay the new rate applies at once, relative to the note's target; a running G hold restarts with the new time. In LFO and CLP modes the cycle counter is reloaded. This behaviour was read from the original's logic but has not yet been run in the reference emulator.
+In reference mode the original's behaviour applies: after the parameter block is rebuilt, the per-note values are recomputed with the weights of the last trigger, and:
 
-## 9. Behaviours to keep
+- Ad mode, rise running (`thr != 0`): `c = S` (the raw rise slope, not scaled by the remaining distance).
+- Ad mode, fall running: if `gate >= 0`, `gate = hold` (the hold restarts); `k = kd`; `c = mul32(target, lin) << sh` (scaled up to the current exponent, saturating).
+- LFO/CLP modes: if `ncyc >= 0`, `cycles = ncyc` (the cycle counter is reloaded). The current segment's `k` and `c` are kept.
+
+## 12. Behaviours to keep
 
 - Retriggering never restarts the attack from 0. A fast retrigger at lower velocity adds `v/4` to the current level, clipped at 1.0.
 - The envelope peak equals the velocity, so noise level and filter sweep depth are linear in velocity; Dec Lo adds its crossfade on top.
 - An echo repeat during a running attack does not touch the envelope.
 
-## Exactness gaps
+## 13. Remaining gaps
 
-1. **Time tables are fits.** `T_dec` (max error 0.15 %, so `DT` may be off by up to 0.15 % of its value), the attack step `AS` (within 9 us of duration), `K` (max error 4 LSB) and `P(a)` (0.34 %). `XI`, `GS` and `LS` are derived from `DT` with stated rounding but inherit its error. Needed: exact integer rules or confirmed integer values.
-2. **Envelope word format.** The mantissa/exponent representation, the renormalisation rule at Fs/256, the rounding of each multiply in the E decay and of the attack and linear steps are not specified at word level.
-3. **Dec Lo crossfade.** The weight `w` is exact as written (with the doubling assumed to happen before rounding); the integer form of `w * A + (1 - w) * B` on the table values is not known.
-4. **LFO and CLP peak decay.** `exp(-4.1447/n)`, `exp(-4.1447/(3n'))` and the linear steps are given as real numbers; the integer forms and the exact segment-end rules behind the "+6 / +34 / +2 tick" cycle lengths are not specified.
-5. **Choke release rate.** The two source notes disagree: one gives an exponential part of 1/16 per tick, the other 1/64 per tick with a measured 5.4 ms fade. This file uses 1/64, which is consistent with the 5.4 ms figure. Confirm against the reference.
-6. **Live edits** (section 8, reference mode only) are not yet verified in the emulator.
+1. **Live edits** (section 11, reference mode only) are read from the original's logic but not yet run in the reference emulator.

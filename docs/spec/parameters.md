@@ -4,7 +4,7 @@ The complete list of parameters: per channel, global, and the state that is not 
 
 ## 1. Summary
 
-- **34 stored parameters per channel**, the same fields as one channel record of a `.nd2p` program (section 7). (Earlier notes say 35; the record and the manual's CC list both have 34. The difference is a counting error in those notes.)
+- **34 stored parameters per channel**, the same fields as one channel record of a `.nd2p` program (section 7). (Earlier notes say 35. The original's own parameter definition has 37 entries in record order, three of them unused gaps, so 34 is right.)
 - **2 more host parameters per channel** from the decisions: Mute and Solo (channel strip, decision 15).
 - **4 per-channel settings that are state, not host parameters**: MIDI Note, Velocity Curve, Chromatic, Chromatic MIDI Channel (decision 4).
 - **2 global host parameters**: Master Level, Independent Noise. Global state: MIDI Channel.
@@ -101,7 +101,7 @@ Slots 39..49 are spare.
 |---|---|---|---|---|---|---|---|---|---|
 | 80 | FEEDBACK | Echo Feedback | 0..29 | 0..20, then REP 1..REP 9 | 0 | 81 / 5 | 27 | event | yes |
 | 81 | AMOUNT | Echo Amount | 0..20 | number, 0 shown as OFF | 0 | 86 / 5 | 28 | event | yes |
-| 82 | TEMPO | Echo BPM | 0..570 | BPM 30..1000 (D10) | 90 (120 BPM) | 71 / 10 | 29 / 61 | event | yes |
+| 82 | TEMPO | Echo BPM | 0..570 | BPM 30..1000 (D10); only channel 1's value sets the tempo, for all channels (`echo.md` 2) | 90 (120 BPM) | 71 / 10 | 29 / 61 | event | yes |
 
 ### 3.8 OUTPUT
 
@@ -144,7 +144,7 @@ Formatting rules: times below 10 ms with one decimal ("4.1 ms"), below 1 s as wh
 | D6 | Noise Attack, Decay, Dec Lo | Attack in AD mode: `T_att(a)` (`envelopes.md` 2), 0.12 ms at 0 to 2.00 s at 50. Attack in LFO/CLP modes: `f_LFO(a)`, 15.0 Hz to 200 Hz. Decay: `T_dec(d)`, 2.0 ms to 8.00 s. Dec Lo: OFF, or `T_dec(stored - 1)` |
 | D7 | Click Type | short N1..N9, P1..P9, PH1..PH9, C1..C9; full names "Noise 1".."Noise 9", "Pulse 1".., "Pulse HP 1".., "Chirp 1".. |
 | D8 | Dist Amount | number; for S&H also the hold rate `Fs * R(a) / 65536`; for RING the carrier `Fs * inc(a) / 65536` (`effects-and-output.md` 3) |
-| D9 | EQ Freq | `f0 = 187.84 * 1.086644^f - 138.49` Hz, three significant digits (49.3 Hz to 11.8 kHz). The original's panel labels differ by up to 6 %; we show the real value |
+| D9 | EQ Freq | `f0 = 187.358977 * 1.0867358333^f - 137.953441` Hz (`effects-and-output.md` 5.2), three significant digits (49.4 Hz to 11.9 kHz). The original's panel labels differ by up to 6 %; we show the real value |
 | D10 | Echo BPM | `r + 30` up to 470, `2r - 440` up to 520, `5r - 2000` up to 540, `10r - 4700` up to 570 (`echo.md` 2) |
 | D11 | Level | number, plus `40 * log10(L / 50)` dB ("-6.0 dB" at 35; OFF at 0) |
 | D12 | Pan | `p < 20`: "L" and `20 - p`; `p = 20`: "C"; `p > 20`: "R" and `p - 20`. 0 is hard left |
@@ -298,7 +298,7 @@ CC numbers (section 3) are listed for reference and for a possible later option 
 ## 8. Open questions
 
 1. **Single channel mode.** A plugin cannot change its list of host parameters at runtime, so a Single channel mode inside the same plugin would still show all 218 parameters, five sixths of them unused. I would ship it as a second plugin, "Syd Drums Single", built from the same code with only one channel's 36 parameters plus Master. Those 37 parameters fit under Live's limit of 64, so Live shows them all without configuring, which makes it much nicer on Push. Is that acceptable, or should Single stay a mode of the one plugin?
-2. **Echo tempo.** The original stores a tempo per channel. A global option "Echo follows host tempo" (default off, so kits sound as stored) would be useful in a DAW; decision 4 avoided tempo sync for sequencing, but this is a single number. Add it?
+2. **Echo tempo.** The original stores a tempo per channel but plays all echoes at channel 1's tempo (`echo.md` 2); this spec follows the original. Should the other channels' tempos become active as an option? A global option "Echo follows host tempo" (default off, so kits sound as stored) would be useful in a DAW; decision 4 avoided tempo sync for sequencing, but this is a single number. Add it?
 3. **Receiving the original's CC messages.** Useful for people with a hardware controller set up for the original; low priority for Live users who map with Live itself. Proposal: not in version 1.
 4. **Master default.** 127 (0 dB) matches the original at full master. With the x8 output gain, full-level kits can clip; a default around 100 (-4.2 dB) gives headroom but changes the level of every factory kit. Proposal: 127.
 5. **Multi-out.** Proposal: the main output always carries the full mix and the six channel outputs are extra. The alternative (a channel routed to its own output leaves the main mix) needs a per-channel routing setting.

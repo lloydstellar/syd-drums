@@ -18,7 +18,7 @@ A channel playing one of these waves runs N sine partials: N = 2 for H1, 14 for 
 | P1 to P4 | bars and plates (marimba, vibraphone and similar): strong modes near integer ratios (P1: 3.97 and 9.80 at -9 to -11 dB; P2: 3.92 at -5 dB; P3: 4.01 at -7 dB) and sparse high modes up to 45 to 160 times the fundamental |
 | d1 to d9, d10, d11 | drum heads: inharmonic membrane-like mode sets, first overtone at 1.30 to 1.73, clusters of close modes (d1: 2.01, 2.16, 2.23), amplitudes falling 15 to 55 dB over 16 modes |
 
-Update rates: increments every 32 samples, amplitude decay every 4 samples (H1: every 2), oscillators every sample.
+Update rates: increments every 32 samples, amplitude decay every 4 samples (H1: every 2), block exponent every 256 samples, oscillators every sample.
 
 ## 2. Controls
 
@@ -32,101 +32,98 @@ All punch modes work. In short: Timbre picks how many partials keep their full s
 
 ## 3. Frequencies
 
-Inputs: base increment b (tone-common 3.2), bend depth B and envelope e_b (3.4, 3.5), pitch punch (3.6), Spectra s, and the wave's frequency steps a_k (Q15 fractions, section 9).
+Inputs: base increment b (tone-common 3.2), bend and pitch punch (tone-common 3.4 to 3.6), Spectra s, and the wave's frequency steps a_k (Q15 words, section 9).
 
 **Spectra terms.** Each wave has one of two Spectra modes:
 
-- Overtone shift (H1, P, d waves): s1 = Shift(s) / 1024 with Shift(s) = round(1024 * (2^((s - 50)/24) - 1)) (exact; the same function as tone-tbridge-ring.md section 3). t2 = 0.
-- Stretch (H2 to H7): s1 = 0 and
+- Overtone shift (H1, P, d waves): S1 = Shift(s) = round(1024 * (2^((s - 50)/24) - 1)) (exact; -782 at 0, 0 at 50, 3192 at 99; the same function as tone-tbridge-ring.md section 3), T2 = 0. The overtones move by -50 to +49 quarter tones against the fixed fundamental.
+- Stretch (H2 to H7): S1 = 0 and the stretch word
 
-      t2 = x + x^2, x = min((s - 50) * 655/8, 4095) / 32768     for s >= 50
-      t2 = -107.75 * (50 - s) / 32768                            for s < 50
+      T2 = x + qmul(x, x), x = floor((s - 50) * 655 / 8)      for s >= 50
+      T2 = floor(-431 * (50 - s) / 4)                          for s < 50
 
-  t2 runs from -0.164 (Spectra 0) to +0.137 (Spectra 99).
+  (exact; T2 runs from -5388, -0.164, at Spectra 0 to +4502, +0.137, at Spectra 99).
 
-**Increments**, recomputed every 32 samples:
+**Increments** are the shared chain of tone-common 3.3 with these S1 and T2 and a_1..a_15, recomputed every 32 samples. In real terms, without bend and punch:
 
-    f0    = b * (1 + B * e_b)
-    g0    = max(0, f0 * (1 + P_p * v^4))       (punch factor only while the pitch punch is active)
-    inc_0 = g0
-    u_1   = (g0 + b * a_1) * (1 + s1),         inc_1 = u_1 * (1 + t2)
-    u_k   = u_(k-1) * (1 + t2 + a_k),          inc_k = u_k * (1 + t2)      for k = 2..N-1
-    every inc_k clamped to 0..32767
+    r_1 = (1 + a_1)(1 + S1/1024)(1 + t2)
+    r_k = (1 + a_1)(1 + S1/1024) * product over j = 2..k of (1 + t2 + a_j) * (1 + t2)
 
-Without bend and punch the ratios are
+with a_k = a_k/32768 and t2 = T2/32768. The overtone-shift waves keep the fundamental and transpose the whole overtone set; the stretch waves bend the harmonic series. A bend or pitch punch moves partial 1 by an added amount, so it slightly changes the interval between the fundamental and the overtones. High partials clamp at 32767 at high pitch (P2 partials 11 to 15 already do at Pitch 120) and then all sit at Fs/2.
 
-    r_1 = (1 + a_1)(1 + s1)(1 + t2)
-    r_k = (1 + a_1)(1 + s1) * product over j = 2..k of (1 + t2 + a_j) * (1 + t2)
-
-The overtone-shift waves keep the fundamental and transpose the whole overtone set by s1. The stretch waves bend the harmonic series. Note that bend and pitch punch move partial 1 by an added amount (g0 + b * a_1) and the higher partials with it, so a bend slightly changes the interval between the fundamental and the overtones. This is how the original behaves.
-
-High partials clamp at 32767 at high pitch (P2 partials 11 to 15 already do at Pitch 120) and then all sit at Fs/2.
-
-**Oscillators.** 16-bit phases. Partial 0 and both H1 partials read the sine table with interpolation; all other partials read it truncated (tone-common 13). Keep this for the same aliasing.
-
-The research notes say "each line rounds to an integer", but that does not reproduce the reference increments listed in section 9 (gap G-P1).
+**Oscillators.** 16-bit phases. Partial 0 and both H1 partials read the sine table interpolated; all other partials read it truncated (tone-common 13).
 
 ## 4. Strike amplitudes
 
-Inputs: velocity v, Timbre t, Timb Env te, the wave's strike amplitudes b_k (Q15, section 9).
+Inputs: velocity v, Timbre t, Timb Env te, the wave's strike amplitudes b_k (Q15, section 9), the block exponent n at the hit.
 
-1. **Open count** K = round(floor(655.36 * t) * (N - 1) / 32768). For N = 16 this is about 0.3 * t: Timbre 0: 0, 5: 1, 10: 3, 15: 4, 20: 6, 25: 8, 30: 9, 35: 10, 40: 12, 45: 13, 50: 15. Timbre 25 is an exact tie (7.5; 6.5 for P4; 0.5 for H1): see gap G-P4.
-2. **Partials up to K**: S_0 = b_0 (partial 0 is never varied); S_k = b_k * (1 + j_k) for k = 1..K.
-3. **Partials above K** (brightness): tv = v * min(te/50, 1).
-   - tv > 0.25: idx = round((tv - 0.25) * 4/3 * 127) (0..127), rho = 2^((idx - 64)/64) for idx <= 64, else 2^((idx - 64)/256) (rho from 0.5 to 1.185). S_k = b_k * rho^(k - K) * (1 + j_k).
-   - tv <= 0.25: S_k = b_k * (4 * tv)^2 * rho0^(k - K) * (1 + j_k), rho0 = 0.501.
-   So soft hits or low Timb Env roll the upper partials off by up to 6 dB per partial, hard hits with high Timb Env lift them by up to 1.5 dB per partial.
-4. **Random variation**: j_k = J_k * U_k with U_k from the channel's generator (tone-common 11), one draw per partial k = 1..N-1 in order on every hit. J_1 = J/2, J_k = J for k >= 2, J = 1 - 2^-(n mod 16), n = block-exponent count at the hit. A hit into a decayed channel gets up to +-100 % random level per partial (partial 1: +-50 %), a fast retrigger almost none. H1: J = 0, but the N - 1 values are still drawn.
+1. **Open count.** Tb = min(32767, round(655.36 * t)) (exact); K = qmul(N - 1, Tb). For N = 16: Timbre 0: 0, 5: 2, 10: 3, 15: 4, 20: 6, 25: 8, 30: 9, 35: 11, 40: 12, 45: 13, 50: 15. Ties round to even: Timbre 5 gives 1.5 to 2, Timbre 25 gives 7.5 to 8 (P4: 6.5 to 6, H1: 0.5 to 0, so H1 counts 1 only from Timbre 26 up).
+2. **Random depth.** J = 32767 - (32767 >> (n mod 16)) (tone-common 11); H1: J = 0. J_1 = J >> 1, J_k = J for k >= 2. For each k = 1..N - 1, in order, one generator value r is drawn and q_k = qmul(J_k, r); the variation factor is F_k = (q_k >> 1) + 16384 (0.5 to 1.5 times 16384).
+3. **Partials up to K:** S_0 = b_0; S_k = rs((F_k·b_k) >> -1) for k = 1..K.
+4. **Partials above K (brightness):** tv = qmul(v, lin(te)).
+   - tv > 8191: x = rs(((tv - 8192)·10923) >> -2); idx = qmul(x, 127) (0..127); rho = Roll[idx]. With run = 1.0 = (-1, 16384) and, for each k = K+1..N-1 in order, run = pf_mul(rho, run): S_k = rs((F_k·pf_apply(run, b_k)) >> -1).
+   - tv <= 8191: rho = Roll[0], X = (0, qmul(4 tv, 4 tv)); for each k: run = pf_mul(rho, run); S_k = rs((F_k·pf_apply(pf_mul(run, X), b_k)) >> -1).
+   - S_k = 0 for k >= N.
 
-**Starting amplitudes** of a hit into silence:
+   Roll is a 128-entry pseudo-float table of the per-partial rolloff: Roll[i] = (0, floor(32768 * 10^(dB/20))) for i < 64 with dB = (i - 64) * 6/64; Roll[64] = (0, 32767); Roll[i] = (-1, floor(16384 * 10^(dB/20))) for i > 64 with dB = (i - 64) * 1.5/64. Exact. So rho runs from -6 dB per partial (0.501) to +1.48 dB per partial (1.185).
 
-- Partials k >= 1: A_k = S_k * v/2.
-- Partial 0: total A_0 = min(P * v^2 + S_0 * v/2, S_0 + 2P), P = Pamt (tone-common 5.1). Punch part A_p = A_0 * P v^2 / (P v^2 + S_0 v/2), body part A_b = A_0 - A_p.
+In real terms: soft hits or low Timb Env roll the partials above K off by up to 6 dB each (plus (4 tv)^2 below a quarter of full brightness), hard hits with high Timb Env lift them by up to 1.5 dB each, and a hit into a decaying channel varies each level randomly.
 
-These start values g_k are also the reference for the linear decay.
+**Starting amplitudes.** Partial 0 follows the sine-voice strike of tone-common 8.1 with w = S_0 = b_0, p = Pamt and the cap rs((32767·b_0 + 2·(p·32767)) >> 2): its punch part P and body part D become g_0 and g_1. Partials k >= 1 merge N_k = rs(S_k·h), h = v >> 1, with their old amplitude (section 7); from silence A_k = N_k. These start values g are also the reference for the linear decay.
 
 ## 5. Decay
 
-Inputs: Decay d, Dec Lo dl (on or OFF), Decay type, open count K, Timb Dec td, velocity v.
+Inputs: Decay d, Dec Lo dl (on or OFF), Decay type, open count K, Timb Dec td.
 
-**Per-partial time parameters.** T0 = DecayParam(d), R0 = LinRate(d) (tone-common 5.3, 5.4); with Dec Lo on, TL = DecayParam(dl), RL = LinRate(dl). q = UpperDecay(td), a factor applied per partial above K: 1/64 at Timb Dec 0, 0.47 at 15, 0.83 at 25, 1.0 at 50 (gap G-P7).
+**Timb Dec factor.** q(td) = 2^Lq(td), a per-partial time factor (1/64 at Timb Dec 0, 0.47 at 15, 0.83 at 25, 1.0 at 50), with Lq a piecewise polynomial in x:
 
-| Partial | T_k | R_k |
+| td | x | Lq coefficients c0..cn (Lq = sum c_i x^i) |
 |---|---|---|
-| 0 (body) | T0 | R0 |
-| 1..K | max(T0, 205) | min(R0, 9021634) |
-| k > K | max(T0 * q^(k - K), 205) | min(R0 * q^-(k - K), 9021634) |
-| H1 partial 1 | max(T0 * q^4, 205) | min(R0/2 * q^-4, 9021634) |
-| H1 partial 0 | T0 | R0/2 |
+| 0..11 | td / 12 | -5.999993, 4.06763, 0.373193, -0.117519, 0.093623, -0.334173, 0.064745 |
+| 12..29 | (td - 12) / 18 | -1.852472, 5.328175, -3.784412, -5.294851, 0.368211, 29.869897, -49.388106, 32.597068, -8.047081 |
+| 30..50 | (td - 30) / 20 | -0.203455, 0.199036, -0.016791, 0.03437, -0.013189 |
 
-Timbre does not enter H1's decay. The Dec Lo values TL_k and RL_k follow the same table. The floor of 205 sets the shortest decay any upper partial can have; partial 0 has no floor.
+It is stored as two pseudo-floats: fR = 1/q with eR chosen so that 16384 <= mR = round(2^eR * 32768 / q) <= 32767, and fT = q with eT = -2 - eR and mT = min(32767, round(q * 2^eT * 32768)). This is a fit: mT is off by 1 in 21 of 51 entries and mR by up to 2 in 25 entries (tone-common gap G-C2).
 
-**Dec Lo weights** (fixed at the hit): w_dec = ((v - 0.25)/0.75)^2 for v > 0.25, else 0; w_lo = 1 - w_dec. Dec Lo OFF: w_dec = 1, w_lo = 0.
+**Per-partial time words.** Entry 0 is the body of partial 0, entry k partial k. T0 = XI[d], R0 = LS[d]; with Dec Lo on, TL = XI[dl - 1], RL = LS[dl - 1] (envelopes.md section 2). Recomputed whenever a tone parameter changes:
 
-**Updates** every 4 samples (H1: every 2):
+- entry 0: tidx = T0, tlo = TL, rdec = R0, rlo = RL;
+- partials 1..K: tidx = max(T0, 205), tlo = max(TL, 205), rdec = min(R0, 9021634), rlo = min(RL, 9021634);
+- partials k > K, in order: rt = pf_mul(fT, rt), rr = pf_mul(fR, rr) (both start at 1.0 = (-1, 16384), so rt = q^(k-K)); tidx = max(pf_apply(rt, T0), 205), tlo = max(pf_apply(rt, TL), 205); rdec = min(512 * (pf_apply(rr, x) mod 65536), 9021634) with x = (R0 >> 9) mod 65536 read as a signed word, and rlo the same from RL.
+- For a 14-partial wave (P4) the time entries 14 and 15, and the frequency steps a_14 and a_15 of tone-common 3.3, are not rewritten; they keep the values of an earlier wave (power-on values: time words 50, rates 2^31 - 1, frequency steps 0). Their amplitudes stay at 1 LSB after a merge (section 7), so this is about -90 dB, but it is needed for a bit-exact match.
 
-- Type E: A_k = A_k * (1 - c_k/65536), c_k = ExpCoef(j), j = (w_dec * T_k + w_lo * TL_k) / 64 (H1: / 32).
-- Type L: A_k = max(0, A_k - g_k * (w_dec * R_k + w_lo * RL_k) / 2^31).
-- Punch part (always linear): A_p = max(0, A_p - A_p(0) * PunchRate(d) / 2^31) (H1: PunchRate/2 per 2-sample update). Same times as tone-common 5.2.
+The x mask in the linear rate is a quirk of the original: for Decay 0 to 2 the upper partials' linear rates come out smaller than intended. It is part of the sound.
 
-Body times at full velocity are those of tone-common 5.3 and 5.4 (E, Decay 0: 14 ms).
+**Decrements** (at every hit and after every recompute), with the Dec Lo weights w_hi, w_lo of the last hit (tone-common 5.5):
+
+- punch part: d0 = store32(mul32x16(PunchRate(d), g_0));
+- amplitude j = 1..16 (body, then partials 1..15), using time entry j - 1: lin_j = store32(mul32x16(rdec, qmul(w_hi, g_j)) + mul32x16(rlo, qmul(w_lo, g_j))) and expc_j = K<rs(w_hi·tidx + w_lo·tlo, 1)>.
+
+**Update** every 4 samples: linear step of the punch part by d0; then for j = 1..16 a linear step by lin_j (type L) or an exponential step by expc_j (type E).
+
+Real-terms reading: the body and partials 1..K ring with the Decay time (but never shorter than the floor 205, about 85 ms T60, for the partials), each partial above K rings q times shorter than the one below, and the linear decay of every partial ends at a time set only by its rate. Body times at full velocity are those of tone-common 5.3 and 5.4.
+
+**H1** differs: it updates every 2 samples; entry 0 uses rdec = R0 >> 1 but rlo = RL (not halved, so its Dec Lo share of an L decay runs twice as fast); partial 1 is always treated as "above K" with the factors applied four times (rt = fT^4, rr = fR^4, the rate formula starting from R0 >> 1), whatever Timbre is; its punch decrement uses PunchRate(d) >> 1; and its exponential index is rs(w_hi·tidx + w_lo·tlo) without the halving.
+
+**Block exponent** (every 256 samples): if n < 16 and all 17 amplitude words (punch part, body, 15 partials; H1: 3) are below 16384, double d0 and all 16 linear decrements (40-bit shift, upper word saturating), double the 17 upper words (16-bit), leave the lower words alone, and n = n + 1. This runs in both E and L modes.
 
 ## 6. Output
 
-    y = G * 2^-w1 * ( (A_p + A_b) * sin(phase_0) + sum over k = 1..N-1 of A_k * sin(phase_k) )
+Per sample, before the phases advance:
 
-Amplitudes as fractions of Q15 full scale, y as a fraction of the 32-bit channel word. w1 per wave (section 9): 0 for H1, P3 and d1 to d4, d7 to d11; 1 for d5, d6, P1, P2, P4; 2 for H2 to H7.
+1. A = (s<ph_0>·P) >> -1 + s<ph_0>·D + sum over k = 1..15 of s[ph_k >> 5]·A_k (H1: s<ph_1>·A_1, interpolated).
+2. A = (A >> n) >> (w1 + 4) (H1: >> n, then >> 3).
+3. out = mul32x16((ts(A) : lo(A)), G) >> -4 (H1: >> -3).
+
+w1 per wave (section 9): 0 for H1, P3 and d1 to d4, d7 to d11; 1 for d5, d6, P1, P2, P4; 2 for H2 to H7. In real terms out = G * 2^-w1 * ((2P + D) sin(phase_0) + sum A_k sin(phase_k)) on the Q31 scale (the 4 lowest bits are lost before the final shift). The original computes an extra -3 dB factor for H1 and then discards it; H1 has none.
 
 ## 7. Retrigger
 
-Nothing is reset. Each partial merges its new strike N = S_k * v/2 (at phase 0) into its ringing sine (tone-common 8):
+Nothing is reset. At a hit, in this order: strike amplitudes (section 4, including the N - 1 draws), Dec Lo weights, then:
 
-- Partials 0 and 1 use the angle divisor 4 (for theta in (-pi, pi], |cos(|theta|/4)|) and skip the branch fix when the old amplitude is at most 260/32768.
-- Partials 2 and up use divisor 2.
-- Caps: 1.0 for k >= 1; the total of partial 0 is capped at S_0 + 2P.
-- Partial 0's punch share is recomputed from the new strike.
-- The new amplitudes become the new start values g_k (linear decays restart from them), and the decay coefficients are recomputed with the new velocity's Dec Lo weights and the current K and q.
-- New random values are drawn (N - 1 of them) with J from the current block-exponent count.
+- Partial 0: the sine-voice strike of tone-common 8.1 (half merge, cap from section 4).
+- Partials k = 1..15 (all 15 for every 16-word wave, also P4, whose S_14 = S_15 = 0): N_k = rs(S_k·h), O = A_k >>> n, (ph_k, A_k) = merge(N_k, ph_k, O, cap 32767), half variant for k = 1, full variant for k >= 2 (tone-common 8.2). g_(k+1) = A_k. The lower words are not touched. H1 merges only partial 1 (half).
+- n = 0, then the decrements of section 5 with the new g and weights.
 
 ## 8. The extra waves d10 and d11
 
@@ -141,7 +138,7 @@ Both use the overtone-shift Spectra mode and attenuation 0, like the d waves.
 
 ## 9. Per-wave data
 
-For each wave: a_k are the frequency steps (Q15, section 3), b_k the strike amplitudes (Q15, section 4), the ratio at Spectra 50 follows from the a_k, and "ref. inc" is the increment the reference produces at Pitch 120, Spectra 50, no bend, no punch (a test vector for gap G-P1). Values are model parameters of the partial bank.
+For each wave: a_k are the frequency steps (Q15, section 3), b_k the strike amplitudes (Q15, section 4), the ratio at Spectra 50 follows from the a_k, and "ref. inc" is the increment the reference produces at Pitch 120, Spectra 50, no bend, no punch (a test vector; the chain of tone-common 3.3 reproduces all 336). The a_k, b_k, N, Spectra mode and w1 of each wave are design data of the original, given here as numbers because they are per-wave sound settings, not something a formula generates.
 
 #### H1
 
@@ -388,26 +385,18 @@ N = 16, Spectra mode: overtone shift (kind 1), attenuation w1 = 0
 ## 10. Test expectations
 
 - H2, Pitch 120, Spectra 50: increments 450, 900, 1350 ... 7200 (exact multiples of 450).
-- d1, Pitch 120, Spectra 50: the "ref. inc" row of section 9 (450, 648, 905, 972, 1004 ...).
+- Every wave, Pitch 120, Spectra 50: the "ref. inc" row of section 9.
 - P2, Pitch 120: partials 11 to 15 clamp at 32767.
 - H2 Spectra 0: ratios 1, 1.671, 2.232, 2.609, 2.832, 2.933, 2.939, 2.876 ... (the series folds back); Spectra 99: 1, 2.275, 3.725, 5.478 ... 87.71.
 - d1 Spectra 0: partial 1 at 0.340, Spectra 99: 5.929 (overtones moved by -50 and +49 quarter tones).
-- Open count K for N = 16 as listed in section 4.
-- Punch L3, v = 1.0, hit into silence, b_0 = 1.0: A_0 = 1.5, punch part 1.0, body part 0.5.
-- H1 with any generator output: identical renders (no random variation).
-- Decay 25, Timbre 0, Timb Dec 0: partials 1 and up hit the floor T = 205, about 85 ms T60, while the fundamental rings 0.85 s.
-- Generator forced to U = 0: S_k = b_k for k <= K.
+- Open count K as listed in section 4.
+- Punch L3, v = 32767, hit into silence, b_0 = 32767: 2P + D = 1.5 (target p v^2 + b_0 v/2, below the cap 3.0), punch share 2/3, so 2P = 1.0 and D = 0.5.
+- H1 with any generator output: identical renders (J = 0).
+- Decay 25, Timbre 0, Timb Dec 0: partials 1 and up hit the floor 205, about 85 ms T60, while the fundamental rings 0.85 s.
+- Generator forced to r = 0: S_k = b_k for k <= K.
+- A hit with block exponent 16 (fully decayed channel) gets no random variation; n = 15 gets the full depth.
 
-## 11. Exactness gaps
+## 11. Remaining gaps
 
-- **G-P1** Increment chain arithmetic. The research notes say each line of section 3 rounds to an integer. Checked against the 336 reference increments in section 9: rounding every line to the nearest integer misses 170 of them; carrying full precision and rounding only the final increments misses 91 (by 1 to 2 units, mostly in high partials of H4, H6, H7, for example H6 partial 15: 14514 against 14512). The exact fixed-point form of u_k (word width, fraction bits, rounding) is needed.
-- **G-P2** Base increment: stated as round(...) to within 0.5; ties need checking.
-- **G-P3** Stretch term t2: rounding of (s - 50) * 655/8, of x^2 and of 107.75 * (50 - s).
-- **G-P4** Open count: the tie at Timbre 25, and the Timbre 50 value of floor(655.36 * t) (32768 does not fit in Q15).
-- **G-P5** Brightness rolloff: the Q format of rho (it exceeds 1.0), rho0 = 0.501 against 2^-1, and how rho^(k - K) is formed (repeated multiplication and its rounding).
-- **G-P6** Random variation: with J = 1 - 2^-(n mod 16), a fully decayed channel (n = 16) gets J = 0, which contradicts the notes' "a hit into silence gets up to +-100 %". Which is right decides the statistics. Also unknown: n for the first hit after engine reset, and the Q15 form of j_k.
-- **G-P7** UpperDecay(td): three anchor values only.
-- **G-P8** How q^(k - K) and q^-(k - K) are formed and rounded; whether the floor 205 and cap 9021634 apply before or after the Dec Lo mix.
-- **G-P9** Amplitude arithmetic: Q15 amplitudes with the block exponent (tone-common G-C11). A float version of this section stays within 0.23 dB (median) and 5 dB (worst, on small partials) of the reference envelopes; matching sample by sample needs the fixed-point details.
-- **G-P10** Output: summation width, saturation, rounding of the 2^-w1 shift.
-- **G-P11** Retrigger arithmetic for the merge (tone-common G-C12), including the "folded" cosine for partials 0 and 1.
+- The Timb Dec factor q(td) is a fit (section 5, tone-common G-C2): a mantissa off by 1 or 2 changes an upper partial's time word by at most one step, so a render can differ in the lowest bits of upper partials whose decay is set by Timb Dec.
+- The lowest bit of mul32x16 and divf results rests on documented instruction behaviour (tone-common G-C1).

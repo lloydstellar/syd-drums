@@ -33,7 +33,7 @@ The research is done. Summary, with the details in the research repository (`wor
   - Distortion (asymmetric waveshaper, sample-and-hold, ring modulation), EQ (flat gain plus band-pass), square-law level, mix and pan.
   - Echo: no delay line. It re-triggers the whole voice at lower velocity on a tempo grid, with a feedback curve or a fixed number of repeats.
   - Voice start: never resets a sounding voice; envelopes continue from their level and sine models keep their phase.
-- **Bank format**: `.nd2_bank` is a ZIP of 50 programs; each program is six 28-byte channel records with 35 bit fields and CRC-16 checks. The SysEx protocol is decoded too.
+- **Bank format**: `.nd2_bank` is a ZIP of 50 programs; each program is six 28-byte channel records with 34 parameter fields and CRC-16 checks. The SysEx protocol is decoded too.
 - **Emulators**: four partial emulators exist in the research repository. The most complete one decodes raw instruction words and runs the parameter handlers, voice start and the full render chain, at about one minute per second of audio.
 
 Remaining uncertainty: two instruction details not verified on hardware (multiply-to-accumulator shift and divide rounding, at most 1 LSB of a 16-bit word), the random amplitude variation of some models (depends on a shared random generator), and the analog output stage after the codec, which isn't in the firmware.

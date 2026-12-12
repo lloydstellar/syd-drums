@@ -8,7 +8,7 @@ The echo has no delay line and no audio path. It re-triggers the whole channel a
 |---|---|---|
 | Echo Feedback | 0..29 | 0..20: feedback mode with feedback amount 0..20. 21..29: repeat mode REP1..REP9 (`n = stored - 20` repeats) |
 | Echo Amount | 0..20 | level of the repeats relative to the hit |
-| Echo BPM | 0..570 | repeat tempo, 30..1000 BPM (section 2) |
+| Echo BPM | 0..570 | repeat tempo, 30..1000 BPM (section 2). Only channel 1's value is used, for all channels |
 
 ## 2. Tempo
 
@@ -25,17 +25,17 @@ The repeat interval is one beat at that tempo: `P = 60 / BPM` seconds, or
 P_frames = 60 * Fs / BPM        (a real number; 120 BPM -> 19,042.97 frames)
 ```
 
-Echo BPM is stored per channel (most factory channels hold 120 BPM).
+Echo BPM is stored per channel (most factory channels hold 120 BPM), but the original uses **one tempo for all six channels: the Echo BPM of channel 1**. The values of channels 2..6 are stored, shown and saved, and have no effect. Syd Drums does the same, so kits play their echoes as on the original. Factory kits where channel 1 holds a different tempo from the other channels therefore repeat every channel at channel 1's tempo.
 
 ## 3. Feedback and amount
 
 ```
 fb(0)  = 0
-fb(k)  = (0.8732 - 0.902 * (5/6)^k) * 32768,  k = 1..20      Q15 (fit, max error 9.5 LSB)
-amt(a) = (a == 20) ? 32767 : 1638 * a                        Q15, a = Echo Amount 0..20
+fb(k)  = round(28622.2782 - 29549.8399 * 0.833259^k),  k = 1..20      Q15
+amt(a) = (a == 20) ? 32767 : 1638 * a                                  Q15, a = Echo Amount 0..20
 ```
 
-Per repeat this is a level step of 0, -18.3, -12.2, -9.1, -7.2, -5.8, -4.9, -4.1, -3.6, -3.1, -2.8, -2.5, -2.2, -2.1, -1.9, -1.8, -1.7, -1.6, -1.5, -1.5, -1.4 dB for feedback 0..20 (computed from the fit; the original's values agree within 0.1 dB).
+Per repeat this is a level step of 0, -18.3, -12.2, -9.1, -7.2, -5.8, -4.9, -4.1, -3.6, -3.1, -2.8, -2.5, -2.2, -2.1, -1.9, -1.8, -1.7, -1.6, -1.5, -1.5, -1.4 dB for feedback 0..20. The `fb` formula reproduces the original's 21 values exactly (computed in double precision; no value lies within 0.1 of a rounding boundary).
 
 ## 4. Records
 
@@ -46,7 +46,7 @@ The echo keeps a list of pending records for the whole instrument. A record hold
 - feedback mode: `vel = qmul(v, fb(Feedback))`, `rem = -1`;
 - repeat mode: `vel = v`, `rem = n`;
 - pitch offset = the hit's chromatic offset (`voice.md`), 0 otherwise;
-- due = hit time + `P_frames` (using the channel's current Echo BPM).
+- due = hit time + `P_frames` (using the current tempo, section 2).
 
 `v` is the hit velocity after the velocity curve.
 
@@ -55,7 +55,9 @@ The echo keeps a list of pending records for the whole instrument. A record hold
 1. If `vel > 519` (519/32768 = 0.0158): trigger the channel with velocity `qmul(vel, amt(Echo Amount))` if that is greater than 0, at the stored pitch offset (`voice.md`, section 5: an echo repeat).
 2. Feedback mode: `vel' = floor(vel * fb(Feedback) / 32768)`; if `vel' > 519`, re-append with `vel'`.
    Repeat mode: if `rem - 1 > 0`, re-append with `rem - 1` and the same `vel`.
-3. A re-appended record is due one interval later: `due' = due + P_frames`, with `P_frames` from the channel's current Echo BPM.
+3. A re-appended record is due one interval later: `due' = due + P_frames`, with `P_frames` from the current tempo.
+
+Changing a channel's Echo Feedback between the two ranges (feedback mode 0..20 and repeat mode 21..29) removes that channel's pending records. A change within a range does not.
 
 So in feedback mode the k-th repeat has velocity about `v * fb^k * amt`, and in repeat mode all `n` repeats have velocity `v * amt`. Feedback, Amount and BPM are read when they are used (at append and at each repeat), so automating them affects the following repeats.
 
@@ -66,7 +68,7 @@ A new hit on a channel adds its own record next to any running ones: the repeats
 - Due times are kept as exact frame positions with a fractional part (for example 64-bit fixed point with 32 fractional bits), counted from the frame position where the hit's voice started. Adding `P_frames` to the previous due time, never to "now", keeps every repeat on the grid with no drift.
 - A record is processed at the first frame boundary at or after its due time, in the event step of the render order (`README.md`), and its repeat starts the voice there like a note start (`voice.md`, section 4).
 - All records that are due at the same boundary are processed, in the order they were appended. Records of different channels never delay each other.
-- Capacity: 256 pending records. When the list is full, a new record is dropped (gap 2).
+- Capacity: 256 pending records. The original has no overflow check: a 257th pending record overwrites the oldest pending one (section 7). In normal mode Syd Drums does the equivalent: when 256 records are pending, the oldest one is removed before the new one is appended.
 
 ## 6. Mute group interaction
 
@@ -82,13 +84,12 @@ From `voice.md`, section 7:
 The original quantises echo timing; reference mode reproduces it for the bit-exact comparison:
 
 - Time is counted in ticks of a 749.9423 Hz clock (`T1`, about 50.785 frames per tick, not locked to the frame counter). The interval is `D = floor(45000 / BPM)` ticks, and `due = now_T1 + D` both at append and at re-append (so timing drifts with processing delay).
-- The list is a single first-in first-out queue of 256 entries. A separate 400 Hz tick looks only at the oldest record; if it is due, it is processed as in section 4, otherwise nothing happens until the next 400 Hz tick. Simultaneous repeats are therefore spaced 2.5 ms apart.
+- The list is a ring of 256 entries with a write position and a read position. Appending writes at the write position and advances it, without checking the read position: when 256 records are pending, the new record overwrites the oldest one (the one at the read position), which then holds the newest record and its later due time.
+- A separate 400 Hz tick looks only at the record at the read position; if it is due (wrap-safe comparison of 16-bit tick counts), it is removed and processed as in section 4, otherwise nothing happens until the next 400 Hz tick. At most one record is processed per tick, so simultaneous repeats are spaced 2.5 ms apart, and a newer record with an earlier due time waits behind an older one.
+- Removing a channel's records (mute group, mode change) does not take them out of the ring: their velocity is set to 0 and they are dropped when they reach the read position (the `vel > 519` test).
+- The trigger written by a processed record also sets the channel's pitch offset at once, which retunes the sounding voice for the short time until the repeat starts at the next Fs/16 boundary.
 - The phases of the 749.94 Hz and 400 Hz ticks relative to each other and to the frame counter are set by the test. Any fixed phases are valid; the reference emulator has its own.
 
-## Exactness gaps
+## 8. Remaining gaps
 
-1. **Feedback table.** `fb(k)` is a fit with a maximum error of 9.5 LSB. Needed: the exact rule or confirmed values.
-2. **Queue overflow.** What the original does when 256 records are pending is unknown. Dropping the new record is our choice.
-3. **Echo Amount integer form.** `amt(a) = 1638 a`, with 20 mapped to 32767, is assumed by analogy with the other 0..20 parameters; the source only says "amount / 20, 20 -> 32767".
-4. **Rounding of the trigger velocity and the first feedback product.** `qmul` (round half to even) is assumed for `round(v * fb)` and `round(vel * amount)`; the re-append product is stated as a floor in the source.
-5. **Reference-mode clock phases** (section 7).
+None for the sound. The phases of the two reference-mode clocks (section 7) are not a property of the original that can be measured; tests set them.
