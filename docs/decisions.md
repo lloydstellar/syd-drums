@@ -96,7 +96,12 @@ Erik made the logo: [assets/brand/syd-drums-logo.png](../assets/brand/syd-drums-
   - **Electrolize**: the same rounded square corners, with real lowercase ascenders and descenders.
   - **Jura** and **Exo 2**: similar technical geometry, full lowercase and several weights; the most legible at small sizes for labels and values.
   
-  Impeccable picks from these four (a display font and a text font may be combined). Legibility of small labels and values comes first.
+  Impeccable picks from these four for headings and display elements.
+- **Control labels and values**: a DIN 1451 style face (the classic panel-print look, chosen for legibility at small sizes). Free options that can be built into the plugin:
+  - **D-DIN Condensed** (SIL Open Font License): an open digitisation of DIN 1451.
+  - **Barlow Condensed** (SIL Open Font License), weight Medium 500 or SemiBold 600: DIN geometry with slightly rounded corners, renders crisply at small sizes. Thrift Store FM already uses Barlow.
+  
+  Labels are set in capitals, Medium weight (never Thin or Light, so white text stays sharp on a dark background), with extra letter spacing of about +30 to +50 (0.03 to 0.05 em). Values use the same face; digits should have a fixed width so numbers don't jump while turning a knob. Bahnschrift is fine for design sketches on Windows but can't be shipped (Windows license). Legibility of small labels and values comes first.
 - The interface is designed from scratch as a modern VST3/AU plugin and looks nothing like the hardware's panel.
 
 ## 10. Engine details (2026-12-12)
