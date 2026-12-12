@@ -81,11 +81,11 @@ void ToneChannel::recomputeAnalog(int what)
         return; // the timbre and detune words are read from the settings directly
     const auto& T = Tables::get();
     Analog& A = an;
-    const int d = s_.decay, l = decLoIndex_;
+    const int d = s_.decay;
     A.Pdec = store32(mul32(uint32_t(ToneTables::get().punchRate[size_t(d)]) >> 1, A.P0));
     A.Ddec = store32(sat40(mul32(uint32_t(T.linSlope[size_t(d)]) >> 1, qmul(wHi_, A.D0))
-                           + mul32(uint32_t(T.linSlope[size_t(l)]) >> 1, qmul(wLo_, A.D0))));
-    A.Ecoef = interp(T.expCoef, rs(sat40(P(wHi_, T.expIndex[size_t(d)]) + P(wLo_, T.expIndex[size_t(l)]))));
+                           + mul32(loRate() >> 1, qmul(wLo_, A.D0))));
+    A.Ecoef = interp(T.expCoef, rs(sat40(P(wHi_, T.expIndex[size_t(d)]) + P(wLo_, loTime()))));
 }
 
 // Words that the model reads every tick but that follow parameters directly.

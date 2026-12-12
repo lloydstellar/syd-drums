@@ -87,6 +87,30 @@ double timbDecLog(int td)
     return s;
 }
 
+// One-step corrections of the Timb Dec factor fit (tone-partials.md 5): Timb Dec value and the
+// amount added to the rounded mantissa of fT and of fR.
+constexpr int kTimbDecCorrT[][2] = { { 5, 1 },   { 10, 1 },  { 11, -1 }, { 15, -1 }, { 18, 1 },  { 20, -1 }, { 22, 1 },
+                                     { 23, 1 },  { 25, -1 }, { 27, 1 },  { 28, 1 },  { 29, -1 }, { 30, -1 }, { 31, 1 },
+                                     { 32, 1 },  { 35, -1 }, { 37, -1 }, { 38, -1 }, { 40, 1 },  { 42, 1 },  { 47, -1 } };
+constexpr int kTimbDecCorrR[][2] = { { 1, 1 },   { 2, 1 },   { 4, -1 },  { 5, -1 },  { 9, -1 },  { 12, 1 },  { 13, -1 },
+                                     { 16, -1 }, { 17, -1 }, { 19, 1 },  { 20, 1 },  { 22, -1 }, { 23, -1 }, { 25, 1 },
+                                     { 28, -1 }, { 29, 1 },  { 30, 1 },  { 31, -1 }, { 32, -2 }, { 36, 1 },  { 40, -1 },
+                                     { 41, -1 }, { 42, -1 }, { 44, -1 }, { 45, -1 } };
+
+// One-step corrections of the C1/C2 resonator fits (tone-cymbal.md 4): Spectra value and amount.
+constexpr int kResCorrC2[][2] = { { 55, 1 }, { 57, 1 }, { 77, -1 }, { 88, 1 }, { 90, 1 }, { 98, -1 } };
+constexpr int kResCorrC3[][2] = { { 7, 1 },   { 8, 1 },   { 14, 1 },  { 23, -1 }, { 25, -1 }, { 40, 1 }, { 46, 1 }, { 47, 1 },
+                                  { 68, -1 }, { 69, -1 }, { 77, -1 }, { 78, -1 }, { 89, 1 },  { 90, 1 }, { 92, 1 } };
+
+template <size_t N>
+int correctionOf(const int (&list)[N][2], int index)
+{
+    for (const auto& c : list)
+        if (c[0] == index)
+            return c[1];
+    return 0;
+}
+
 // A pseudo-float with 16384 <= |m| <= 32767 (or e capped at emax) for the value v.
 PFloat normalised(double v, int emax)
 {
@@ -157,8 +181,10 @@ ToneTables::ToneTables()
         fmRatio[size_t(s)] = roundEven(1024 * std::pow(2.0, (s - 50) / 12.0));
         ringRatio[size_t(s)] = roundEven(4096 * std::pow(2.0, (s - 50) / 24.0));
         const double x = s / 99.0, x2 = x * x, x3 = x2 * x, x4 = x3 * x, x5 = x4 * x;
-        resC2[size_t(s)] = roundEven(5134.946 + 11.8 * x + 19315.906 * x2 + 791.464 * x3 - 6050.954 * x4 + 1888.2 * x5);
-        resC3[size_t(s)] = roundEven(9347.446 - 23.276 * x - 2430.844 * x2 - 698.693 * x3 - 163.486 * x4 - 124.815 * x5);
+        resC2[size_t(s)] = roundEven(5134.946 + 11.8 * x + 19315.906 * x2 + 791.464 * x3 - 6050.954 * x4 + 1888.2 * x5)
+                           + correctionOf(kResCorrC2, s);
+        resC3[size_t(s)] = roundEven(9347.446 - 23.276 * x - 2430.844 * x2 - 698.693 * x3 - 163.486 * x4 - 124.815 * x5)
+                           + correctionOf(kResCorrC3, s);
     }
 
     for (int i = 0; i < 128; ++i)
@@ -179,9 +205,9 @@ ToneTables::ToneTables()
             --eR;
         while (roundEven(std::ldexp(32768.0, eR) / q) < 16384)
             ++eR;
-        timbDecR[size_t(td)] = { eR, roundEven(std::ldexp(32768.0, eR) / q) };
+        timbDecR[size_t(td)] = { eR, roundEven(std::ldexp(32768.0, eR) / q) + correctionOf(kTimbDecCorrR, td) };
         const int eT = -2 - eR;
-        timbDecT[size_t(td)] = { eT, std::min(32767, roundEven(q * std::ldexp(32768.0, eT))) };
+        timbDecT[size_t(td)] = { eT, std::min(32767, roundEven(q * std::ldexp(32768.0, eT))) + correctionOf(kTimbDecCorrT, td) };
     }
 
     for (int k = 0; k <= 50; ++k)

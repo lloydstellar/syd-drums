@@ -94,7 +94,7 @@ ToneChannel::ToneChannel()
     setChainWords();
     setBendWords();
     kTime_ = ToneTables::get().bendCoef[size_t(s_.bendTime)];
-    recompute(kAll);
+    recompute(kAll); // the INIT settings applied, as a program load does
 }
 
 void ToneChannel::set(const ToneSettings& n, int touched)
@@ -162,6 +162,10 @@ int32_t ToneChannel::pamt() const
     static const int32_t kPamt[6] = { 0, 6759, 16384, 32767, 0, 0 };
     return kPamt[s_.punch < 0 || s_.punch > 5 ? 0 : s_.punch];
 }
+
+int32_t ToneChannel::loTime() const { return decLoIndex_ < 0 ? 0 : Tables::get().expIndex[size_t(decLoIndex_)]; }
+
+uint32_t ToneChannel::loRate() const { return decLoIndex_ < 0 ? 0x7FFFFFFFu : uint32_t(Tables::get().linSlope[size_t(decLoIndex_)]); }
 
 void ToneChannel::decLoWeights(int32_t v)
 {

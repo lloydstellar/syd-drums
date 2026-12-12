@@ -207,6 +207,9 @@ private:
     void recompute(int what); // control words and decrements of the current model
     void decLoWeights(int32_t v);
     int32_t pamt() const;   // Punch level Pamt (tone-common 5.1)
+    // Dec Lo table words of the last non-OFF setting (power-on: time 0, rate 2^31 - 1)
+    int32_t loTime() const;
+    uint32_t loRate() const;
 
     fx::Acc processAnalog();
     void tickAnalogF2();
@@ -260,7 +263,7 @@ private:
 
     // shared words
     int32_t wHi_ = 0, wLo_ = 0; // Dec Lo weights of the last hit (power-on: both 0)
-    int decLoIndex_ = 0;            // last non-OFF Dec Lo table index
+    int decLoIndex_ = -1;           // last non-OFF Dec Lo table index, -1 = never set
     int32_t lastV_ = 0;
 };
 } // namespace syd

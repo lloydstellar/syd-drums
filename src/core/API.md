@@ -47,3 +47,5 @@ Added, nothing renamed or removed:
 - `audition(int ch)`.
 - `globals()`: the current global settings.
 - Reference mode and test access (not for the plugin): `setReferenceClocks`, `setNoiseState`, `noiseState`, counters, `voiceStarts()`, and const access to the noise, click and echo state.
+- Tone models (`Tone.h`): `tone(ch)` gives const access to a channel's `ToneChannel` (increments, block exponent, model state), for tests and the comparison tools. `setToneRandom(ToneRandom*)` replaces the per-hit random values of the tone models (tone-common.md 11) with another source, for tests and the bit-exact comparison; `nullptr` restores the engine's own generator. Called from the audio thread like everything else; the plugin never needs it.
+- `FrameTaps::input`: the tail input (tone + noise) of each channel before the division by 4.

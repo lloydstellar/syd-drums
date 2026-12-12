@@ -10,6 +10,11 @@
 //   --tap NAME=FILE    write an intermediate signal: sum, dist, tail or eq (format below)
 //   --at F:KEY=VALUE   change a parameter before frame F (repeatable)
 //   --bus-out PREFIX   also write PREFIX1.wav .. PREFIX6.wav for OUT 1..OUT 6
+//   --no-serialise     reference mode: note events go to the start slot at once, without the
+//                      1/1250 s event clock (as the comparison harness writes them)
+//   --noise-state N    start state of the shared noise generator (default 0)
+//   --tone-random FILE per-hit random values of the tone models, little-endian int16 in draw
+//                      order, instead of the engine's own generator (tone-common.md 11)
 //   --dump-state       print the derived control words of every channel after loading
 //   --dump-tables      print the generated lookup tables and exit
 //
@@ -50,7 +55,8 @@ void usage()
     std::fprintf(stderr,
                  "usage: syd-render [--program FILE.nd2p | --bank FILE.nd2_bank --slot N] [--set KEY=VALUE ...]\n"
                  "                  [--at FRAME:KEY=VALUE ...] [--hits \"t:ch:vel,...\"] [--seconds S | --frames N]\n"
-                 "                  [--reference] [--inject FILE] [--tap sum|dist|tail|eq=FILE ...]\n"
+                 "                  [--reference] [--no-serialise] [--noise-state N] [--tone-random FILE]\n"
+                 "                  [--inject FILE] [--tap sum|dist|tail|eq=FILE ...]\n"
                  "                  [--bus-out PREFIX] [--dump-state] [--dump-tables] [--out out.wav]\n"
                  "See the comment at the top of src/tools/syd-render/main.cpp for the formats.\n");
 }
@@ -200,6 +206,21 @@ int64_t rdI64(const uint8_t* p)
     return int64_t(v);
 }
 int16_t rdI16(const uint8_t* p) { return int16_t(uint16_t(p[0] | p[1] << 8)); }
+
+// Random values from a file, in draw order; 0 once the file is used up.
+class FileRandom final : public ToneRandom
+{
+public:
+    std::vector<int16_t> values;
+    size_t next_ = 0, missing = 0;
+    int32_t next(int) override
+    {
+        if (next_ < values.size())
+            return values[next_++];
+        ++missing;
+        return 0;
+    }
+};
 } // namespace
 
 int main(int argc, char** argv)
@@ -208,7 +229,9 @@ int main(int argc, char** argv)
     int slot = -1;
     double seconds = -1;
     long frames = -1;
-    bool reference = false, wantState = false;
+    bool reference = false, wantState = false, noSerialise = false;
+    long noiseState = -1;
+    std::string randomPath;
     std::vector<std::pair<std::string, int>> settings;
     std::vector<Change> changes;
     std::vector<Hit> hits;
@@ -239,6 +262,12 @@ int main(int argc, char** argv)
             frames = std::atol(next().c_str());
         else if (a == "--reference")
             reference = true;
+        else if (a == "--no-serialise")
+            noSerialise = true;
+        else if (a == "--noise-state")
+            noiseState = std::atol(next().c_str());
+        else if (a == "--tone-random")
+            randomPath = next();
         else if (a == "--inject")
             injectPath = next();
         else if (a == "--bus-out")
@@ -302,6 +331,28 @@ int main(int argc, char** argv)
     }
 
     Engine engine(reference);
+    if (noSerialise)
+    {
+        RefClocks c;
+        c.serialiseEvents = false;
+        engine.setReferenceClocks(c);
+    }
+    if (noiseState >= 0)
+        engine.setNoiseState(uint32_t(noiseState));
+    FileRandom fileRandom;
+    if (!randomPath.empty())
+    {
+        std::ifstream f(randomPath, std::ios::binary);
+        if (!f)
+        {
+            std::fprintf(stderr, "cannot open %s\n", randomPath.c_str());
+            return 1;
+        }
+        const std::vector<uint8_t> raw((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+        for (size_t i = 0; i + 1 < raw.size(); i += 2)
+            fileRandom.values.push_back(rdI16(raw.data() + i));
+        engine.setToneRandom(&fileRandom);
+    }
 
     if (!programPath.empty() || !bankPath.empty())
     {
@@ -379,8 +430,6 @@ int main(int argc, char** argv)
     if (frames < 0)
         frames = std::lround((seconds < 0 ? 3.5 : seconds) * kFs);
 
-    if (!hits.empty())
-        std::fprintf(stderr, "note: the tone models are not built yet, so hits play noise and click only\n");
     // Hits start before engine frame ceil(t * Fs) (voice.md 4); in reference mode the voice then
     // waits for the next 16-frame start boundary.
     std::stable_sort(hits.begin(), hits.end(), [](const Hit& a, const Hit& b) { return a.t < b.t; });
@@ -446,6 +495,9 @@ int main(int argc, char** argv)
         }
     }
 
+    if (fileRandom.missing)
+        std::fprintf(stderr, "warning: %zu random values more than %s holds (0 used)\n", fileRandom.missing, randomPath.c_str());
+    engine.setToneRandom(nullptr);
     const std::string comment = std::string("Syd Drums syd-render") + (reference ? " (reference mode)" : "")
                                 + ". Fs = 78 MHz / 2048 = 38085.9375 Hz";
     if (!outPath.empty() && !writeWav32(outPath, main, 38086, comment))

@@ -610,6 +610,7 @@ void Engine::renderFrame(FrameOutput& out, const TailInput* inject, FrameTaps* t
         yNew[size_t(ch)] = eq_[size_t(ch)].process(x);
         if (taps)
         {
+            taps->input[size_t(ch)] = fx::add(in.tone, fx::shr(fx::Acc(in.noiseTap) * 65536, in.noiseShift));
             taps->sum[size_t(ch)] = sum;
             taps->dist[size_t(ch)] = dist;
             taps->tail[size_t(ch)] = x;

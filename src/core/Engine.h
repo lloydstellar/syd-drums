@@ -41,6 +41,7 @@ struct TailInput
 // Intermediate per-channel signals of one frame, for module tests.
 struct FrameTaps
 {
+    std::array<fx::Acc, kNumChannels> input {}; // tone + noise before the division by 4, 40-bit
     std::array<fx::Acc, kNumChannels> sum {};  // tail sum (section 2), 40-bit
     std::array<fx::Acc, kNumChannels> dist {}; // distortion output, 40-bit
     std::array<fx::Acc, kNumChannels> tail {}; // EQ input X_c, 32-bit word
