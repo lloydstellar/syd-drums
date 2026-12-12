@@ -217,3 +217,9 @@ Erik picked the "Club flyer" direction from the Impeccable decision page, over "
 - Each channel page keeps the same strip and header and shows all controls in signal-flow order: TONE (with the wave name in full and labels that follow the wave), MIX, NOISE, then CLICK, DIST, EQ, ECHO and OUTPUT, with drawings of the tone and noise envelopes.
 - Known risk, to check in the JUCE build at laptop size: small white values on full red can tire the eyes in long sessions.
 - Sketches: `docs/design/kit-page.html` and `docs/design/channel-page.html` (the two directions not chosen are kept next to them). Product facts for the design process: `PRODUCT.md`; the direction contract: `.impeccable/surfaces/`.
+
+## 19. Channel names, logo tagline, testing in Live (2026-12-13)
+
+- **Channel names**: every channel gets a name the user can edit (up to 16 characters, capitals). It is saved with the kit (kit presets, the USER bank, the plugin state) and with channel presets. The built-in FACTORY and TECHNO/ELECTRO kits get names filled in automatically from the sound of each channel (KICK, SNARE, CLAP, HAT, TOM, PERC and so on), using the classification made for the preset banks. Kits imported from `.nd2p`, `.nd2_bank` or SysEx have no names; an empty name shows the wave read-out instead ("d4 DRUM HEAD 4"). Exporting to `.nd2p` drops the names, because the format has no place for them.
+- **Logo tagline**: the logo stays as it is at every window size, even where the line "lloyd stellar percussion plugin" becomes too small to read.
+- **Testing in Live**: Erik tests the plugin in Ableton Live on his Windows PC, built there with `scripts/build-windows.ps1` (`docs/BUILD_WINDOWS.md`).
