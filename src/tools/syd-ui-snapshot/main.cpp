@@ -1,13 +1,18 @@
 // Renders the plugin editor to a PNG without opening a window, and checks the processor:
 //
-//   syd-ui-snapshot out.png [scale]     editor screenshot
-//   syd-ui-snapshot --selftest          parameters, state, kit load, block-size independence
+//   syd-ui-snapshot out.png [scale] [options]   editor screenshot; scale is the pixel density (2 = HiDPI)
+//       --page N     0 = KIT (default), 1..6 = channel page
+//       --width W    editor width in logical pixels (default 1440; 1100 is a laptop size)
+//       --mute N     mute channel N (1..6) first
+//       --hover      show a hovered control with its tooltip
+//   syd-ui-snapshot --selftest                  parameters, state, kit load, block-size independence
 //
 // Built twice: syd-ui-snapshot (Syd Drums) and syd-ui-snapshot-single (Syd Drums Single).
 
 #include "PluginEditor.h"
 #include "PluginProcessor.h"
 #include "Presets.h"
+#include "Randomizer.h"
 
 #include <juce_gui_extra/juce_gui_extra.h>
 
@@ -229,6 +234,42 @@ int selfTest()
         check(same, "every channel preset loads unchanged");
     }
 
+    // undo and redo of an edit, a randomizer step, audition
+    {
+        PluginProcessor p;
+        const auto decayId = PluginProcessor::kSingle ? juce::String("tone_decay") : juce::String("c1_tone_decay");
+        const int before = getParam(p, decayId);
+        p.beginEdit();
+        setParam(p, decayId, before == 10 ? 11 : 10);
+        p.endEdit();
+        const int after = getParam(p, decayId);
+        check(p.canUndo() && !p.canRedo(), "an edit becomes one undo step");
+        p.undo();
+        check(getParam(p, decayId) == before && p.canRedo(), "undo restores the value");
+        p.redo();
+        check(getParam(p, decayId) == after, "redo applies it again");
+
+        juce::Random rng(1234);
+        const auto current = p.currentKit().channels[0];
+        bool keeps = true, changes = false;
+        for (int i = 0; i < 20; ++i)
+        {
+            const auto r = randomizer::channel(current, rng);
+            keeps = keeps && r[syd::Param::Level] == current[syd::Param::Level] && r[syd::Param::Pan] == current[syd::Param::Pan];
+            changes = changes || r[syd::Param::ToneWave] != current[syd::Param::ToneWave] || r[syd::Param::TonePitch] != current[syd::Param::TonePitch];
+        }
+        check(keeps && changes, "the randomizer changes the sound and keeps Level and Pan");
+
+        p.prepareToPlay(48000.0, 512);
+        const auto hits = p.hitCount(0);
+        p.audition(0);
+        juce::AudioBuffer<float> buffer(p.getTotalNumOutputChannels(), 512);
+        juce::MidiBuffer midi;
+        for (int i = 0; i < 4; ++i)
+            p.processBlock(buffer, midi);
+        check(p.hitCount(0) == hits + 1, "audition plays the channel once");
+    }
+
     // latency per host rate
     for (double rate : { 44100.0, 48000.0, 88200.0, 96000.0, 192000.0 })
     {
@@ -258,15 +299,53 @@ int main(int argc, char** argv)
     if (arg == "--selftest")
         return selfTest();
 
+    float scale = 1.0f;
+    int page = 0, width = 1440, mute = 0;
+    bool hover = false;
+    for (int i = 2; i < argc; ++i)
+    {
+        const juce::String a = argv[i];
+        if (a == "--page" && i + 1 < argc)
+            page = juce::String(argv[++i]).getIntValue();
+        else if (a == "--width" && i + 1 < argc)
+            width = juce::String(argv[++i]).getIntValue();
+        else if (a == "--mute" && i + 1 < argc)
+            mute = juce::String(argv[++i]).getIntValue();
+        else if (a == "--hover")
+            hover = true;
+        else if (a.getFloatValue() > 0.0f)
+            scale = a.getFloatValue();
+    }
+
     PluginProcessor proc;
     proc.prepareToPlay(48000.0, 512);
+    // a real kit, so the snapshot shows real values
+    if (PluginProcessor::kSingle && !presets::channelPresets().empty())
+    {
+        const auto& cp = presets::channelPresets().front();
+        proc.loadChannel(0, cp.params, cp.velocityCurve);
+        proc.setPresetRef({ PluginProcessor::kChannelPresets, 0 });
+    }
+    else if (!presets::kitBanks().empty())
+    {
+        proc.loadKit(presets::kitBanks().front().kits.front().kit);
+        proc.setPresetRef({ 0, 0 });
+    }
+    if (mute >= 1 && mute <= PluginProcessor::kChannels && !PluginProcessor::kSingle)
+        setParam(proc, "c" + juce::String(mute) + "_mute", 1);
     juce::AudioBuffer<float> buffer(proc.getTotalNumOutputChannels(), 512);
     juce::MidiBuffer midi;
     midi.addEvent(juce::MidiMessage::noteOn(1, 36, juce::uint8(100)), 0);
     proc.processBlock(buffer, midi);
 
     std::unique_ptr<juce::AudioProcessorEditor> editor(proc.createEditor());
-    const float scale = argc > 2 ? juce::String(argv[2]).getFloatValue() : 1.0f;
+    auto* ed = dynamic_cast<PluginEditor*>(editor.get());
+    editor->setSize(width, juce::roundToInt(width * 900.0 / 1440.0));
+    if (ed != nullptr)
+    {
+        ed->showPage(page);
+        ed->snapshotDemo(hover);
+    }
     const auto image = editor->createComponentSnapshot(editor->getLocalBounds(), true, scale > 0.0f ? scale : 1.0f);
     juce::File file = juce::File::getCurrentWorkingDirectory().getChildFile(arg);
     file.deleteFile();

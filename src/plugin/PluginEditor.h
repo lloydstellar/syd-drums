@@ -1,6 +1,8 @@
 #pragma once
 
 #include "PluginProcessor.h"
+#include "ui/Pages.h"
+#include "ui/Theme.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -12,8 +14,9 @@ namespace lloydstellar
 class UpdateCheck;
 }
 
-// Placeholder editor for PLAN phase 4: a menu bar, the setup that is not a host parameter, and
-// JUCE's generic parameter list. It is a test panel, not a design; the real interface is phase 5.
+// The plugin window in the Club flyer look (decision 18): the KIT page and one page per
+// channel, drawn at 1440 x 900 and scaled as a whole (resizable with a fixed aspect ratio, the
+// size remembered per user). Syd Drums Single shows its one channel page.
 class PluginEditor final : public juce::AudioProcessorEditor,
                            public juce::FileDragAndDropTarget,
                            private juce::Timer
@@ -31,28 +34,51 @@ public:
     // Kit import (.nd2p and .nd2_bank), also used by the tools.
     void importFile(const juce::File& file);
 
+    // 0 = KIT, 1..6 = channel page (Syd Drums Single: always its channel page)
+    void showPage(int page);
+    int page() const { return page_; }
+
+    // For the snapshot tool: lit hit lights and meters, and optionally a hovered control with
+    // its tooltip.
+    void snapshotDemo(bool hover);
+
 private:
-    struct ChannelRow;
+    class Content;
 
     void timerCallback() override;
-    void showMenu();
+    void showMainMenu(juce::Component* target);
+    void showPresetMenu(juce::Component* target);
+    void showChannelMenu(int ch, juce::Component* target);
+    void showChannelPresetMenu(int ch, juce::Component* target);
+    juce::PopupMenu channelPresetItems(int ch);
+    void stepPreset(int delta);
+    void loadBankKit(int bank, int index);
+    void loadChannelPreset(int ch, int index);
+    juce::String presetName() const;
+    juce::String presetPosition() const;
+    bool presetChanged() const;
     void chooseImportFile();
     void saveToUserBank();
+    void randomChannel(int ch);
+    void randomKit();
+    void copyChannel(int ch);
+    void pasteChannel(int ch);
     void startUpdateCheck();
-    void refresh();
+    void popup(juce::PopupMenu& menu, juce::Component* target, std::function<void(int)> callback = {});
 
     PluginProcessor& proc_;
+    ui::LookAndFeel lnf_;
+    ui::Context ctx_;
+    ui::Actions actions_;
+    std::unique_ptr<Content> content_;
+    std::unique_ptr<juce::TooltipWindow> tooltip_;
+    int page_ = 0;
+    bool presetDrag_ = false;
+    juce::Random random_;
 
-    juce::TextButton menuButton_ { "Menu" };
-    juce::TextButton updateButton_;
-    juce::Label kitLabel_, infoLabel_;
-    juce::Label midiChannelLabel_;
-    juce::ComboBox midiChannel_;
-    juce::Label headerLabel_;
-    std::vector<std::unique_ptr<ChannelRow>> rows_;
-    juce::GenericAudioProcessorEditor generic_;
-
+    std::unique_ptr<juce::PropertiesFile> settings_;
     std::unique_ptr<juce::FileChooser> chooser_;
+    juce::Component::SafePointer<juce::AlertWindow> saveWindow_;
     juce::String updateVersion_;
     std::unique_ptr<lloydstellar::UpdateCheck> updates_; // last: its callback uses the members above
 

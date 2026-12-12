@@ -1,0 +1,1038 @@
+#include "Pages.h"
+
+#include "ParamSpec.h"
+#include "UiText.h"
+
+#include <cmath>
+
+namespace ui
+{
+namespace
+{
+using P = syd::Param;
+using PP = PluginProcessor;
+
+juce::String waveNameOf(Context& ctx, int ch) { return uitext::waveName(ctx.value(ch, int(P::ToneWave))); }
+
+float levelGain(Context& ctx, int ch)
+{
+    const float l = float(ctx.value(ch, int(P::Level))) / 50.0f;
+    return l * l; // 40 log10(L / 50) dB (D11)
+}
+
+float meterFraction(float peak)
+{
+    if (peak <= 0.0f)
+        return 0.0f;
+    const float db = 20.0f * std::log10(peak);
+    return juce::jlimit(0.0f, 1.0f, (db + 48.0f) / 48.0f);
+}
+
+juce::String dbText(int v, int top)
+{
+    if (v <= 0)
+        return "OFF";
+    return juce::String(40.0 * std::log10(double(v) / top), 1) + " dB";
+}
+
+void drawNumeral(juce::Graphics& g, const juce::String& text, float x, float baseline, float px, juce::Colour c)
+{
+    g.setColour(c);
+    g.setFont(display(px, -0.02f));
+    g.drawSingleLineText(text, juce::roundToInt(x), juce::roundToInt(baseline));
+}
+
+void drawTag(juce::Graphics& g, juce::Rectangle<float> r, const juce::String& text, juce::Colour textColour)
+{
+    g.setColour(colour::white);
+    g.fillRect(r);
+    g.setColour(textColour);
+    drawText(g, text, r, label(12.0f, true, 0.12f), juce::Justification::centred);
+}
+
+const char* const kVelocityCurves[] = { "LIN", "LOG 1", "LOG 2", "LOG 3", "OFFSET 1", "OFFSET 2" };
+} // namespace
+
+//==============================================================================
+void Readout::refresh()
+{
+    juce::String now;
+    if (auto* p = ctx_.lastTouched)
+        now = p->getName(128) + "|" + p->getCurrentValueAsText();
+    if (now != shown_)
+    {
+        shown_ = now;
+        repaint();
+    }
+}
+
+void Readout::paint(juce::Graphics& g)
+{
+    auto r = getLocalBounds().toFloat();
+    g.setColour(colour::pale);
+    g.fillRect(r.removeFromTop(1.0f));
+    auto* p = ctx_.lastTouched;
+    r.removeFromTop(12.0f);
+    juce::String name = "LAST TOUCHED";
+    juce::String value;
+    if (p != nullptr)
+    {
+        name << " " << kDot << " " << p->getName(128).toUpperCase();
+        const int v = Context::value(p);
+        value = uitext::fullValue(ctx_.lastTarget, v, p->getText(p->convertTo0to1(float(v)), 64));
+    }
+    g.setColour(colour::pale);
+    drawText(g, name, r.removeFromTop(15.0f), label(12.0f));
+    r.removeFromTop(8.0f);
+
+    // Michroma at 34 px as in the sketch; two lines or a smaller size when it is too wide
+    g.setColour(colour::white);
+    const float w = r.getWidth();
+    for (float px = 34.0f; px >= 16.0f; px -= 2.0f)
+    {
+        const auto f = display(px);
+        if (textWidth(f, value) <= w)
+        {
+            g.setFont(f);
+            g.drawText(value, r.withHeight(px * 1.15f), juce::Justification::topLeft, false);
+            return;
+        }
+        const int split = value.lastIndexOfChar(' ');
+        if (split > 0 && px <= 30.0f)
+        {
+            const auto a = value.substring(0, split), b = value.substring(split + 1);
+            if (textWidth(f, a) <= w && textWidth(f, b) <= w)
+            {
+                g.setFont(f);
+                g.drawText(a, r.withHeight(px * 1.15f), juce::Justification::topLeft, false);
+                g.drawText(b, r.withTrimmedTop(px * 1.15f).withHeight(px * 1.15f), juce::Justification::topLeft, false);
+                return;
+            }
+        }
+    }
+    drawText(g, value, r.withHeight(20.0f), display(16.0f));
+}
+
+//==============================================================================
+StatusStrip::StatusStrip(Context& ctx, Actions& actions) : ctx_(ctx), actions_(actions), master_(ctx, -1, syd::host::kMasterLevel, "MASTER")
+{
+    master_.colour = colour::white;
+    master_.prefixColour = colour::white;
+    master_.textFn = [](int v) { return dbText(v, 127); };
+    addAndMakeVisible(master_);
+}
+
+juce::Rectangle<float> StatusStrip::cell(int i) const
+{
+    if (PP::kSingle)
+        return { 260.0f, 0.0f, 960.0f, 44.0f };
+    return { 260.0f + 160.0f * float(i), 0.0f, 160.0f, 44.0f };
+}
+
+juce::Rectangle<float> StatusStrip::light(int i) const { return { cell(i).getX() + 14.0f, 17.0f, 10.0f, 10.0f }; }
+juce::Rectangle<float> StatusStrip::menuArea() const { return { 20.0f, 8.0f, 70.0f, 28.0f }; }
+juce::Rectangle<float> StatusStrip::updateArea() const { return { 104.0f, 12.0f, 130.0f, 20.0f }; }
+juce::Rectangle<float> StatusStrip::clipArea() const { return { 1328.0f, 12.0f, 40.0f, 20.0f }; }
+
+void StatusStrip::resized() { master_.setBounds(1240, 10, 86, 24); }
+
+void StatusStrip::paint(juce::Graphics& g)
+{
+    g.fillAll(colour::ink);
+    const double now = juce::Time::getMillisecondCounterHiRes();
+
+    // menu, and the update notice when there is a newer version
+    const bool overMenu = menuArea().contains(mouse_) && isMouseOver();
+    g.setColour(overMenu ? colour::white : colour::pale);
+    drawText(g, "MENU", menuArea().withTrimmedLeft(8.0f), label(14.0f, true, 0.08f));
+    {
+        const float x = menuArea().getX() + 8.0f + textWidth(label(14.0f, true, 0.08f), "MENU") + 8.0f;
+        juce::Path p;
+        p.startNewSubPath(x, 19.5f);
+        p.lineTo(x + 4.0f, 23.5f);
+        p.lineTo(x + 8.0f, 19.5f);
+        g.strokePath(p, juce::PathStrokeType(1.6f));
+    }
+    if (const auto v = actions_.updateVersion ? actions_.updateVersion() : juce::String(); v.isNotEmpty())
+    {
+        const auto f = label(12.0f, true, 0.08f);
+        const auto text = "UPDATE " + v;
+        auto r = updateArea().withWidth(textWidth(f, text) + 14.0f);
+        g.setColour(colour::white);
+        g.fillRect(r);
+        g.setColour(colour::ink);
+        drawText(g, text, r, f, juce::Justification::centred);
+    }
+
+    const int page = actions_.page ? actions_.page() : 0;
+    for (int i = 0; i < PP::kChannels; ++i)
+    {
+        const auto c = cell(i);
+        if (!PP::kSingle && page == i + 1)
+        {
+            g.setColour(colour::inkSelected);
+            g.fillRect(c);
+        }
+        g.setColour(colour::inkLine);
+        g.fillRect(c.withWidth(1.0f));
+        const bool lit = now < flashUntil_[size_t(i)];
+        const auto l = light(i);
+        if (lit)
+        {
+            g.setColour(colour::white);
+            g.fillEllipse(l);
+        }
+        else
+        {
+            g.setColour(l.expanded(6.0f).contains(mouse_) && isMouseOver() ? colour::pale : colour::inkRing);
+            g.drawEllipse(l.reduced(1.0f), 2.0f);
+        }
+        const bool muted = ctx_.muted(i);
+        float x = l.getRight() + 8.0f;
+        if (!PP::kSingle)
+        {
+            const auto f = label(14.0f);
+            const juce::String t = juce::String(i + 1) + (ctx_.value(i, syd::host::kMute) != 0 ? " MUTED" : "");
+            g.setColour(muted ? colour::inkMuted : colour::white);
+            drawText(g, t, { x, 0.0f, 80.0f, 44.0f }, f);
+            x += textWidth(f, t) + 8.0f;
+        }
+        const auto bar = juce::Rectangle<float>(x, 19.0f, c.getRight() - 14.0f - x, 6.0f);
+        g.setColour(colour::inkLine);
+        g.fillRect(bar);
+        g.setColour(colour::white);
+        g.fillRect(bar.withWidth(bar.getWidth() * meter_[size_t(i)]));
+    }
+
+    // master cell: level, clip, main meter
+    g.setColour(colour::inkLine);
+    g.fillRect(1220.0f, 0.0f, 1.0f, 44.0f);
+    const bool clip = now < clipUntil_;
+    const auto cr = clipArea();
+    if (clip)
+    {
+        g.setColour(colour::yellow);
+        g.fillRect(cr);
+        g.setColour(colour::ink);
+    }
+    else
+    {
+        g.setColour(colour::inkRing);
+        g.drawRect(cr, 1.0f);
+        g.setColour(colour::inkMuted);
+    }
+    drawText(g, "CLIP", cr, label(14.0f, true), juce::Justification::centred);
+    const auto mbar = juce::Rectangle<float>(1376.0f, 19.0f, 44.0f, 6.0f);
+    g.setColour(colour::inkLine);
+    g.fillRect(mbar);
+    g.setColour(colour::white);
+    g.fillRect(mbar.withWidth(mbar.getWidth() * mainMeter_));
+}
+
+void StatusStrip::mouseMove(const juce::MouseEvent& e)
+{
+    mouse_ = e.position;
+    repaint();
+}
+
+void StatusStrip::mouseUp(const juce::MouseEvent& e)
+{
+    if (e.mods.isPopupMenu() || e.mouseWasDraggedSinceMouseDown())
+        return;
+    const auto p = e.position;
+    if (menuArea().contains(p))
+    {
+        if (actions_.mainMenu)
+            actions_.mainMenu(this);
+        return;
+    }
+    if (updateArea().contains(p) && actions_.updateVersion && actions_.updateVersion().isNotEmpty())
+    {
+        if (actions_.openUpdate)
+            actions_.openUpdate();
+        return;
+    }
+    if (clipArea().contains(p))
+    {
+        clipUntil_ = 0;
+        repaint();
+        return;
+    }
+    for (int i = 0; i < PP::kChannels; ++i)
+    {
+        if (light(i).expanded(8.0f, 12.0f).contains(p))
+        {
+            ctx_.proc.audition(i);
+            return;
+        }
+        if (!PP::kSingle && cell(i).contains(p))
+        {
+            actions_.selectPage(i + 1);
+            return;
+        }
+    }
+}
+
+juce::String StatusStrip::getTooltip()
+{
+    const auto p = mouse_;
+    if (menuArea().contains(p))
+        return "Presets, import, check for updates";
+    if (updateArea().contains(p) && actions_.updateVersion && actions_.updateVersion().isNotEmpty())
+        return "A newer version is out: click to open the download page";
+    if (clipArea().contains(p))
+        return "Lights when an output reaches full scale. Click to clear";
+    for (int i = 0; i < PP::kChannels; ++i)
+    {
+        if (light(i).expanded(8.0f, 12.0f).contains(p))
+            return PP::kSingle ? juce::String("Play the sound") : "Play channel " + juce::String(i + 1);
+        if (!PP::kSingle && cell(i).contains(p))
+            return "Show channel " + juce::String(i + 1);
+    }
+    return {};
+}
+
+void StatusStrip::tick()
+{
+    const double now = juce::Time::getMillisecondCounterHiRes();
+    for (int i = 0; i < PP::kChannels; ++i)
+    {
+        const auto h = ctx_.proc.hitCount(i);
+        if (h != hits_[size_t(i)])
+        {
+            hits_[size_t(i)] = h;
+            flashUntil_[size_t(i)] = now + 110.0;
+        }
+        float peak = ctx_.proc.takeChannelPeak(i) * levelGain(ctx_, i);
+        if (ctx_.muted(i))
+            peak = 0.0f;
+        meter_[size_t(i)] = juce::jmax(meterFraction(peak), meter_[size_t(i)] - 0.03f);
+    }
+    mainMeter_ = juce::jmax(meterFraction(ctx_.proc.takeMainPeak()), mainMeter_ - 0.03f);
+    if (ctx_.proc.takeClip())
+        clipUntil_ = now + 1500.0;
+    repaint();
+}
+
+void StatusStrip::setDemo(int ch, bool lit, float meter)
+{
+    if (ch < 0)
+    {
+        mainMeter_ = meter;
+        if (lit)
+            clipUntil_ = juce::Time::getMillisecondCounterHiRes() + 1.0e9;
+        return;
+    }
+    flashUntil_[size_t(ch)] = lit ? juce::Time::getMillisecondCounterHiRes() + 1.0e9 : 0.0;
+    meter_[size_t(ch)] = meter;
+}
+
+//==============================================================================
+Header::Header(Context& ctx, Actions& actions) : ctx_(ctx), actions_(actions) {}
+
+juce::Rectangle<float> Header::prevArea() const
+{
+    const auto f = label(14.0f);
+    const float x = 288.0f + textWidth(f, actions_.presetPosition().toUpperCase()) + 16.0f;
+    return { x - 6.0f, float(getHeight()) - 34.0f, 26.0f, 32.0f };
+}
+
+juce::Rectangle<float> Header::nameArea() const
+{
+    const auto p = prevArea();
+    const float w = textWidth(display(nameSize(), 0.01f), actions_.presetName().toUpperCase());
+    return { p.getRight() + 8.0f, p.getY(), w + 30.0f, p.getHeight() };
+}
+
+juce::Rectangle<float> Header::nextArea() const
+{
+    const auto n = nameArea();
+    return { n.getRight(), n.getY(), 26.0f, n.getHeight() };
+}
+
+juce::Rectangle<float> Header::navTab(int i) const
+{
+    const auto f = label(14.0f, true);
+    float x = 1412.0f;
+    float widths[7];
+    for (int k = 0; k < 7; ++k)
+    {
+        widths[k] = std::round(textWidth(f, k == 0 ? "KIT" : juce::String(k)) + 32.0f);
+        widths[k] = juce::jmax(widths[k], 39.0f);
+    }
+    for (int k = 6; k >= i; --k)
+        x -= widths[k];
+    return { x, float(getHeight()) - 35.0f, widths[i], 34.0f };
+}
+
+juce::Rectangle<float> Header::navArea() const
+{
+    if (PP::kSingle)
+        return {};
+    return navTab(0).getUnion(navTab(6));
+}
+
+void Header::paint(juce::Graphics& g)
+{
+    const float h = float(getHeight());
+    drawLogo(g, { 28.0f, h - 53.0f, 220.0f, 47.2f });
+
+    const auto pos = actions_.presetPosition().toUpperCase();
+    const auto name = actions_.presetName().toUpperCase();
+    const auto mouse = getMouseXYRelative().toFloat();
+    const bool over = isMouseOver();
+    const float cy = h - 18.0f;
+    g.setColour(colour::pale);
+    drawText(g, pos, { 288.0f, cy - 10.0f, 400.0f, 20.0f }, label(14.0f));
+    const auto pa = prevArea(), na = nameArea(), xa = nextArea();
+    drawChevron(g, pa.withSizeKeepingCentre(14.0f, 14.0f).withY(cy - 7.0f), false,
+                over && pa.contains(mouse) ? colour::white : colour::white.withAlpha(0.85f));
+    g.setColour(colour::white);
+    g.setFont(display(nameSize(), 0.01f));
+    const float nw = textWidth(display(nameSize(), 0.01f), name);
+    g.drawText(name, juce::Rectangle<float>(na.getX(), cy - nameSize() * 0.75f, nw + 4.0f, nameSize() * 1.5f),
+               juce::Justification::centredLeft, false);
+    if (actions_.presetChanged && actions_.presetChanged())
+        g.fillEllipse(juce::Rectangle<float>(9.0f, 9.0f).withCentre({ na.getX() + nw + 18.0f, cy }));
+    drawChevron(g, xa.withSizeKeepingCentre(14.0f, 14.0f).withY(cy - 7.0f), true,
+                over && xa.contains(mouse) ? colour::white : colour::white.withAlpha(0.85f));
+    if (over && na.contains(mouse))
+    {
+        g.setColour(colour::white.withAlpha(0.5f));
+        g.fillRect(na.getX(), cy + nameSize() * 0.62f, nw, 1.0f);
+    }
+
+    if (!PP::kSingle)
+    {
+        const int page = actions_.page();
+        g.setColour(colour::white);
+        g.drawRect(navArea(), 1.0f);
+        for (int i = 0; i < 7; ++i)
+        {
+            const auto r = navTab(i);
+            const bool on = page == i;
+            if (on)
+            {
+                g.setColour(colour::white);
+                g.fillRect(r);
+            }
+            g.setColour(on ? colour::red : (over && r.contains(mouse) ? colour::white : colour::white.withAlpha(0.92f)));
+            drawText(g, i == 0 ? juce::String("KIT") : juce::String(i), r, label(14.0f, true), juce::Justification::centred);
+        }
+    }
+}
+
+void Header::refresh()
+{
+    const auto n = actions_.presetName(), p = actions_.presetPosition();
+    const bool c = actions_.presetChanged();
+    const int page = actions_.page();
+    if (n != shownName_ || p != shownPos_ || c != shownChanged_ || page != shownPage_)
+    {
+        shownName_ = n;
+        shownPos_ = p;
+        shownChanged_ = c;
+        shownPage_ = page;
+        repaint();
+    }
+}
+
+void Header::mouseDown(const juce::MouseEvent& e)
+{
+    pressOnName_ = false;
+    dragging_ = false;
+    if (e.mods.isPopupMenu())
+        return;
+    const auto p = e.position;
+    if (prevArea().contains(p))
+        actions_.stepPreset(-1);
+    else if (nextArea().contains(p))
+        actions_.stepPreset(1);
+    else if (nameArea().contains(p))
+    {
+        pressOnName_ = true;
+        dragStart_ = p.y;
+    }
+    else if (!PP::kSingle)
+        for (int i = 0; i < 7; ++i)
+            if (navTab(i).contains(p))
+                actions_.selectPage(i);
+    repaint();
+}
+
+void Header::mouseDrag(const juce::MouseEvent& e)
+{
+    if (!pressOnName_)
+        return;
+    const float d = dragStart_ - e.position.y;
+    const int steps = int(d / 18.0f);
+    if (steps == 0)
+        return;
+    if (!dragging_)
+    {
+        dragging_ = true;
+        actions_.beginPresetDrag();
+    }
+    actions_.stepPreset(steps);
+    dragStart_ -= float(steps) * 18.0f;
+}
+
+void Header::mouseUp(const juce::MouseEvent& e)
+{
+    if (dragging_)
+    {
+        dragging_ = false;
+        actions_.endPresetDrag();
+    }
+    else if (pressOnName_ && nameArea().contains(e.position))
+        actions_.presetMenu(this);
+    pressOnName_ = false;
+}
+
+void Header::mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& w)
+{
+    if (!nameArea().getUnion(prevArea()).getUnion(nextArea()).contains(e.position))
+        return;
+    const float dy = w.isReversed ? -w.deltaY : w.deltaY;
+    wheelAccum_ += w.isSmooth ? dy * 12.0f : (dy > 0 ? 1.0f : dy < 0 ? -1.0f : 0.0f);
+    const int steps = int(wheelAccum_);
+    if (steps == 0)
+        return;
+    wheelAccum_ -= float(steps);
+    actions_.stepPreset(steps);
+}
+
+juce::String Header::getTooltip()
+{
+    const auto p = getMouseXYRelative().toFloat();
+    if (prevArea().contains(p))
+        return "Previous preset";
+    if (nextArea().contains(p))
+        return "Next preset";
+    if (nameArea().contains(p))
+        return "Click for the preset list. Drag up or down, or scroll, to step through the presets"
+               + juce::String(actions_.presetChanged() ? ". The dot: changed since it was loaded" : "");
+    if (!PP::kSingle)
+        for (int i = 0; i < 7; ++i)
+            if (navTab(i).contains(p))
+                return i == 0 ? juce::String("The whole kit") : "Channel " + juce::String(i);
+    return {};
+}
+
+//==============================================================================
+KitColumn::KitColumn(Context& ctx, Actions& actions, int ch)
+    : ctx_(ctx), actions_(actions), ch_(ch), mute_(ctx, ch, syd::host::kMute, "M"), solo_(ctx, ch, syd::host::kSolo, "S"),
+      group_(ctx, ch, int(P::MuteGroup), "GROUP"), level_(ctx, ch, int(P::Level)), pan_(ctx, ch, int(P::Pan)), bar_(ctx, ch)
+{
+    struct Q
+    {
+        P p;
+        const char* label;
+        bool bipolar;
+    };
+    const Q quick[] = { { P::TonePitch, "PITCH", false },      { P::ToneBend, "BEND", true },
+                        { P::ToneDecay, "DECAY", false },      { P::Mix, "MIX", false },
+                        { P::NoiseFilterFreq, "NOISE FREQ", false }, { P::NoiseDecay, "NOISE DECAY", false },
+                        { P::ClickLevel, "CLICK", false },     { P::DistAmount, "DRIVE", false } };
+    for (const auto& q : quick)
+    {
+        auto k = std::make_unique<Knob>(ctx, ch, int(q.p));
+        k->label = q.label;
+        k->bipolar = q.bipolar;
+        addAndMakeVisible(*k);
+        knobs_.push_back(std::move(k));
+    }
+    group_.fontSize = 12.0f;
+    level_.textFn = [](int v) { return juce::String(v); };
+    pan_.just = juce::Justification::centredRight;
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &mute_, &solo_, &group_, &level_, &pan_, &bar_ })
+        addAndMakeVisible(c);
+}
+
+void KitColumn::resized()
+{
+    mute_.setBounds(14, 140, mute_.preferredWidth(), 20);
+    solo_.setBounds(mute_.getRight() + 6, 140, solo_.preferredWidth(), 20);
+    group_.setBounds(getWidth() - 14 - group_.preferredWidth(), 140, group_.preferredWidth(), 20);
+    const int kw = (getWidth() - 28 - 8) / 2;
+    for (size_t i = 0; i < knobs_.size(); ++i)
+        knobs_[i]->setBounds(14 + int(i % 2) * (kw + 8), 174 + int(i / 2) * 105, kw, 93);
+    level_.setBounds(14, 594, 26, 20);
+    pan_.setBounds(getWidth() - 14 - 34, 594, 34, 20);
+    bar_.setBounds(44, 594, getWidth() - 14 - 34 - 8 - 44, 20);
+}
+
+void KitColumn::paint(juce::Graphics& g)
+{
+    const bool muted = ctx_.muted(ch_);
+    g.fillAll(muted ? colour::deep : colour::red);
+    g.setColour(colour::hairline);
+    g.fillRect(0, 0, 1, getHeight());
+    drawNumeral(g, juce::String(ch_ + 1), 12.0f, 98.0f, 92.0f, muted ? colour::mutedNumeral : colour::white);
+    const auto name = waveNameOf(ctx_, ch_);
+    const auto note = uitext::noteName(ctx_.proc.setup(PP::kMidiNote, ch_));
+    const auto nf = label(20.0f, true, 0.08f);
+    const float noteW = textWidth(label(20.0f, false, 0.08f), note) + 2.0f;
+    g.setColour(colour::white);
+    drawText(g, name, { 14.0f, 110.0f, float(getWidth()) - 28.0f - noteW - 6.0f, 22.0f }, nf);
+    g.setColour(colour::pale);
+    drawText(g, note, { float(getWidth()) - 14.0f - noteW, 110.0f, noteW, 22.0f }, label(20.0f, false, 0.08f),
+             juce::Justification::centredRight);
+    if (ctx_.value(ch_, syd::host::kMute) != 0)
+        drawTag(g, { float(solo_.getRight() + 6), 140.0f, 52.0f, 20.0f }, "MUTED", colour::deep);
+}
+
+void KitColumn::mouseUp(const juce::MouseEvent& e)
+{
+    if (e.mouseWasDraggedSinceMouseDown() || e.position.y > 134.0f)
+        return;
+    if (e.mods.isPopupMenu())
+        actions_.channelMenu(ch_, this);
+    else
+        actions_.selectPage(ch_ + 1);
+}
+
+void KitColumn::refresh()
+{
+    const bool m = ctx_.muted(ch_);
+    const auto n = waveNameOf(ctx_, ch_);
+    const auto note = uitext::noteName(ctx_.proc.setup(PP::kMidiNote, ch_)) + juce::String(ctx_.value(ch_, syd::host::kMute));
+    if (m != shownMuted_ || n != shownName_ || note != shownNote_)
+    {
+        shownMuted_ = m;
+        shownName_ = n;
+        shownNote_ = note;
+        repaint();
+    }
+}
+
+//==============================================================================
+KitPage::KitPage(Context& ctx, Actions& actions)
+    : ctx_(ctx), actions_(actions), save_("Save", [&a = actions] { a.saveKit(); }),
+      random_("Random kit", [&a = actions] { a.randomKit(); }),
+      undo_("Undo", [&c = ctx] { c.proc.undo(); }), redo_("Redo", [&c = ctx] { c.proc.redo(); }),
+      sync_(ctx, -1, syd::host::kEchoSync, "SYNC"), division_(ctx, -1, syd::host::kEchoDivision),
+      tempo_(ctx, -1, syd::host::kEchoTempo),
+      midiIn_("MIDI IN", "MIDI channel of the note map (all channels: OMNI)", [&c = ctx] { return c.proc.midiChannel(); },
+              [&c = ctx](int v) { c.proc.setMidiChannel(v); },
+              [](int v) { return v == 0 ? juce::String("OMNI") : juce::String(v); }, 0, 16, 0),
+      readout_(ctx)
+{
+    save_.setTooltip("Store the kit in the USER bank");
+    random_.setTooltip("A new sound on every channel, drawn from the factory sounds. Undo goes back");
+    undo_.enabledFn = [&c = ctx] { return c.proc.canUndo(); };
+    redo_.enabledFn = [&c = ctx] { return c.proc.canRedo(); };
+    sync_.fontSize = 13.0f;
+    tempo_.usedFn = [&c = ctx] { return c.value(-1, syd::host::kEchoSync) == 0; };
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &save_, &random_, &undo_, &redo_, &sync_, &division_,
+                                                                         &tempo_, &midiIn_, &readout_ })
+        addAndMakeVisible(c);
+    for (int ch = 0; ch < PP::kChannels; ++ch)
+    {
+        columns_.push_back(std::make_unique<KitColumn>(ctx, actions, ch));
+        addAndMakeVisible(*columns_.back());
+    }
+}
+
+void KitPage::resized()
+{
+    save_.setBounds(28, 18, 200, 18);
+    random_.setBounds(28, 49, 200, 18);
+    undo_.setBounds(28, 80, undo_.preferredWidth(), 18);
+    redo_.setBounds(undo_.getRight() + 16, 80, redo_.preferredWidth(), 18);
+    sync_.setBounds(72, 109, sync_.preferredWidth(), 20);
+    division_.setBounds(sync_.getRight() + 10, 110, 44, 18);
+    tempo_.setBounds(division_.getRight() + 6, 110, 70, 18);
+    midiIn_.setBounds(28, 142, 204, 18);
+    readout_.setBounds(28, 483, 204, 135);
+    const float w = (kDesignWidth - 260.0f) / 6.0f;
+    for (size_t i = 0; i < columns_.size(); ++i)
+    {
+        const int x0 = 260 + juce::roundToInt(w * float(i)), x1 = 260 + juce::roundToInt(w * float(i + 1));
+        columns_[i]->setBounds(x0, 2, x1 - x0, 622);
+    }
+}
+
+void KitPage::paint(juce::Graphics& g)
+{
+    g.setColour(colour::white);
+    g.fillRect(0, 0, getWidth(), 2);
+    g.setColour(colour::pale);
+    drawText(g, "ECHO", { 28.0f, 110.0f, 44.0f, 18.0f }, label(14.0f));
+    g.setColour(colour::pale.withAlpha(0.6f));
+    drawText(g, kDot, { float(undo_.getRight()), 80.0f, 16.0f, 18.0f }, label(14.0f), juce::Justification::centred);
+}
+
+void KitPage::refresh()
+{
+    readout_.refresh();
+    midiIn_.refresh();
+    undo_.repaint();
+    redo_.repaint();
+    for (auto& c : columns_)
+        c->refresh();
+}
+
+//==============================================================================
+LabelledSegments::LabelledSegments(Context& ctx, int ch, int target, std::vector<Segments::Seg> segs, juce::String l, bool top)
+    : segments(ctx, ch, target, std::move(segs)), label(std::move(l)), labelOnTop(top)
+{
+    addAndMakeVisible(segments);
+    setInterceptsMouseClicks(false, true);
+}
+
+void LabelledSegments::resized()
+{
+    const int w = juce::jmin(getWidth(), segments.preferredWidth());
+    if (labelOnTop)
+        segments.setBounds(0, 18, w, Segments::kHeight);
+    else
+        segments.setBounds((getWidth() - w) / 2, 15, w, Segments::kHeight);
+}
+
+void LabelledSegments::paint(juce::Graphics& g)
+{
+    g.setColour(colour::pale);
+    if (labelOnTop)
+        drawText(g, label, { 0.0f, 0.0f, float(getWidth()), 15.0f }, ui::label(12.0f));
+    else
+        drawText(g, label, { 0.0f, 58.0f, float(getWidth()), 15.0f }, ui::label(12.0f), juce::Justification::centred);
+}
+
+//==============================================================================
+ChannelPage::ChannelPage(Context& ctx, Actions& actions, int ch)
+    : ctx_(ctx), actions_(actions), ch_(ch), presets_("Channel presets"), random_(PP::kSingle ? "Random sound" : "Random channel"),
+      copy_("Copy"), paste_("Paste"), undo_("Undo"), redo_("Redo"), readout_(ctx), wave_(ctx, ch), tone_(ctx, ch),
+      noise_(ctx, ch), filterCurve_(ctx, ch)
+{
+    auto& proc = ctx.proc;
+    if (!PP::kSingle)
+    {
+        mute_ = std::make_unique<ToggleBox>(ctx, ch, syd::host::kMute, "M");
+        solo_ = std::make_unique<ToggleBox>(ctx, ch, syd::host::kSolo, "S");
+        addAndMakeVisible(*mute_);
+        addAndMakeVisible(*solo_);
+        setup_.push_back(std::make_unique<SetupRow>(
+            "MIDI NOTE", "MIDI note that plays this channel", [&proc, ch] { return proc.setup(PP::kMidiNote, ch); },
+            [&proc, ch](int v) { proc.setSetup(PP::kMidiNote, ch, v); },
+            [](int v) { return uitext::noteName(v) + " " + kDot + " " + juce::String(v); }, 0, 127, 36 + ch));
+        setup_.back()->extraMenu = [&proc, ch](juce::PopupMenu& m)
+        { m.addItem("Learn from the next note", [&proc, ch] { proc.armLearn(ch); }); };
+        learn_ = std::make_unique<ActionText>("Learn", [&proc, ch] { proc.armLearn(proc.learnChannel() == ch ? -1 : ch); });
+        learn_->fontSize = 12.0f;
+        learn_->semiBold = true;
+        learn_->setTooltip("The next note that comes in becomes this channel's note");
+    }
+    setup_.push_back(std::make_unique<SetupRow>(
+        "VELOCITY", "Velocity curve", [&proc, ch] { return proc.setup(PP::kVelocityCurve, ch); },
+        [&proc, ch](int v) { proc.undoable([&] { proc.setSetup(PP::kVelocityCurve, ch, v); }); },
+        [](int v) { return juce::String(kVelocityCurves[juce::jlimit(0, 5, v)]); }, 0, 5, 0));
+    setup_.push_back(std::make_unique<SetupRow>(
+        "CHROMATIC", "Chromatic: every note on its MIDI channel plays this sound at the note's pitch",
+        [&proc, ch] { return proc.setup(PP::kChromatic, ch); }, [&proc, ch](int v) { proc.setSetup(PP::kChromatic, ch, v); },
+        [](int v) { return juce::String(v != 0 ? "ON" : "OFF"); }, 0, 1, 0));
+    setup_.push_back(std::make_unique<SetupRow>(
+        "CHROMATIC CH", "MIDI channel for chromatic mode", [&proc, ch] { return proc.setup(PP::kChromaticChannel, ch); },
+        [&proc, ch](int v) { proc.setSetup(PP::kChromaticChannel, ch, v); }, [](int v) { return juce::String(v); }, 1, 16, ch + 1));
+    if (!PP::kSingle)
+        setup_.push_back(std::make_unique<SetupRow>(
+            "OUTPUT", "Output: MAIN, or its own stereo output (the channel then leaves the main mix)",
+            [&proc, ch] { return proc.setup(PP::kOutput, ch); }, [&proc, ch](int v) { proc.setSetup(PP::kOutput, ch, v); },
+            [](int v) { return v == 0 ? juce::String("MAIN") : "OUT " + juce::String(v); }, 0, 6, 0));
+    for (auto& s : setup_)
+        addAndMakeVisible(*s);
+    if (learn_ != nullptr)
+        addAndMakeVisible(*learn_);
+
+    presets_.onClick = [this] { actions_.channelPresetMenu(ch_, &presets_); };
+    random_.onClick = [this] { actions_.randomChannel(ch_); };
+    copy_.onClick = [this] { actions_.copyChannel(ch_); };
+    paste_.onClick = [this] { actions_.pasteChannel(ch_); };
+    undo_.onClick = [&proc] { proc.undo(); };
+    redo_.onClick = [&proc] { proc.redo(); };
+    undo_.enabledFn = [&proc] { return proc.canUndo(); };
+    redo_.enabledFn = [&proc] { return proc.canRedo(); };
+    random_.setTooltip("A new sound drawn from the factory sounds; Level and Pan stay. Undo goes back");
+    copy_.setTooltip("Copy this channel's sound");
+    paste_.setTooltip("Paste a copied channel sound here, also from another kit or instance");
+    for (auto* a : { &presets_, &random_, &copy_, &paste_, &undo_, &redo_ })
+    {
+        a->colour = colour::white;
+        addAndMakeVisible(*a);
+    }
+    addAndMakeVisible(readout_);
+
+    // TONE
+    addAndMakeVisible(wave_);
+    knob(int(P::TonePitch));
+    knob(int(P::ToneBend)).bipolar = true;
+    knob(int(P::ToneBendTime));
+    for (const P p : { P::ToneSpectra, P::ToneTimbre, P::ToneTimbEnv, P::ToneTimbDec })
+    {
+        auto& k = knob(int(p));
+        k.labelFn = [&ctx, ch, p] { return uitext::toneLabel(int(p), ctx.value(ch, int(P::ToneWave))); };
+        k.usedFn = [&ctx, ch, p] { return uitext::toneUsed(int(p), ctx.value(ch, int(P::ToneWave))); };
+    }
+    knob(int(P::ToneDecay));
+    knob(int(P::ToneDecLo));
+    knob(int(P::TonePunch));
+    segs_.push_back(std::make_unique<LabelledSegments>(ctx, ch, int(P::ToneDecayType),
+                                                       std::vector<Segments::Seg> { { "EXP", 0, 0 }, { "LIN", 1, 1 } }, "DECAY TYPE", false));
+    // MIX
+    auto& mix = knob(int(P::Mix), 84.0f);
+    mix.label = "TONE " + kDot + " NOISE";
+    // NOISE
+    filter_ = std::make_unique<Segments>(ctx, ch, int(P::NoiseFilterType),
+                                         std::vector<Segments::Seg> { { "LP12", 0, 0 }, { "LP24", 1, 1 }, { "BP6", 2, 2 }, { "BP12", 3, 3 },
+                                                                      { "HP12", 4, 4 }, { "HP24", 5, 5 }, { "HPHC", 6, 6 } });
+    addAndMakeVisible(*filter_);
+    knob(int(P::NoiseFilterFreq));
+    knob(int(P::NoiseFilterRes));
+    knob(int(P::NoiseFilterEnv)).bipolar = true;
+    knob(int(P::NoiseAttack)).labelFn = [&ctx, ch] { return ctx.value(ch, int(P::NoiseAtkMode)) == 0 ? "ATTACK" : "RATE"; };
+    knob(int(P::NoiseDecay));
+    knob(int(P::NoiseDecLo));
+    segs_.push_back(std::make_unique<LabelledSegments>(
+        ctx, ch, int(P::NoiseAtkMode),
+        std::vector<Segments::Seg> { { "AD", 0, 0 }, { "LFO1", 1, 1 }, { "LFO2", 2, 2 }, { "LFO3", 3, 3 }, { "CLAP", 4, 12 } }, "MODE", true));
+    segs_.back()->segments.setPadding(14.0f);
+    segs_.push_back(std::make_unique<LabelledSegments>(
+        ctx, ch, int(P::NoiseDecayType), std::vector<Segments::Seg> { { "EXP", 0, 0 }, { "LIN", 1, 1 }, { "GATE", 2, 2 } }, "DECAY TYPE", true));
+    // CLICK, DIST, EQ, ECHO, OUTPUT
+    knob(int(P::ClickLevel));
+    knob(int(P::ClickType));
+    dist_ = std::make_unique<Segments>(ctx, ch, int(P::DistType),
+                                       std::vector<Segments::Seg> { { "DRIVE", 0, 0 }, { "S&H", 1, 1 }, { "RING", 2, 2 } });
+    addAndMakeVisible(*dist_);
+    knob(int(P::DistAmount));
+    knob(int(P::EqFreq));
+    knob(int(P::EqGain)).bipolar = true;
+    knob(int(P::EchoFeedback));
+    knob(int(P::EchoAmount));
+    knob(int(P::Level));
+    knob(int(P::Pan)).bipolar = true;
+    segs_.push_back(std::make_unique<LabelledSegments>(ctx, ch, int(P::MuteGroup),
+                                                       std::vector<Segments::Seg> { { "OFF", 0, 0 }, { "ON", 1, 1 } }, "MUTE GROUP", true));
+    for (auto& s : segs_)
+        addAndMakeVisible(*s);
+    addAndMakeVisible(tone_);
+    addAndMakeVisible(noise_);
+    addAndMakeVisible(filterCurve_);
+}
+
+Knob& ChannelPage::knob(int target, float diameter)
+{
+    knobs_.push_back(std::make_unique<Knob>(ctx_, ch_, target, diameter));
+    addAndMakeVisible(*knobs_.back());
+    return *knobs_.back();
+}
+
+void ChannelPage::resized()
+{
+    auto find = [this](int target) -> Knob&
+    {
+        for (auto& k : knobs_)
+            if (k->target() == target)
+                return *k;
+        jassertfalse;
+        return *knobs_.front();
+    };
+    auto segFor = [this](int target) -> LabelledSegments&
+    {
+        for (auto& s : segs_)
+            if (s->segments.target() == target)
+                return *s;
+        jassertfalse;
+        return *segs_.front();
+    };
+
+    // side
+    int y = PP::kSingle ? 22 : 172;
+    if (mute_ != nullptr)
+    {
+        mute_->setBounds(28, y, mute_->preferredWidth() + 2, 20);
+        solo_->setBounds(mute_->getRight() + 6, y, solo_->preferredWidth() + 2, 20);
+    }
+    y = PP::kSingle ? 62 : 212;
+    for (auto& s : setup_)
+    {
+        s->setBounds(28, y, 204, 18);
+        y += 23;
+    }
+    if (learn_ != nullptr)
+        learn_->setBounds(108, setup_.front()->getY(), learn_->preferredWidth() + 4, 18);
+    y += 14;
+    presets_.setBounds(28, y, presets_.preferredWidth(), 18);
+    y += 25;
+    random_.setBounds(28, y, random_.preferredWidth(), 18);
+    y += 25;
+    copy_.setBounds(28, y, copy_.preferredWidth(), 18);
+    paste_.setBounds(copy_.getRight() + 16, y, paste_.preferredWidth(), 18);
+    y += 25;
+    undo_.setBounds(28, y, undo_.preferredWidth(), 18);
+    redo_.setBounds(undo_.getRight() + 16, y, redo_.preferredWidth(), 18);
+    readout_.setBounds(28, 633, 204, 115);
+
+    // TONE (x 260..860, y 2..442)
+    wave_.setBounds(278, 43, 563, 42);
+    const P row1[] = { P::TonePitch, P::ToneBend, P::ToneBendTime, P::ToneSpectra, P::ToneTimbre, P::ToneTimbEnv };
+    const P row2[] = { P::ToneTimbDec, P::ToneDecay, P::ToneDecLo, P::TonePunch };
+    for (int i = 0; i < 6; ++i)
+        find(int(row1[i])).setBounds(278 + juce::roundToInt(94.8f * float(i)), 99, 90, 93);
+    for (int i = 0; i < 4; ++i)
+        find(int(row2[i])).setBounds(278 + juce::roundToInt(94.8f * float(i)), 196, 90, 93);
+    segFor(int(P::ToneDecayType)).setBounds(278 + juce::roundToInt(94.8f * 4.0f), 196, 90, 93);
+    tone_.setBounds(278, 342, 563, 86);
+
+    // MIX (860..990)
+    find(int(P::Mix)).setBounds(865, 156, 120, 124);
+
+    // NOISE (990..1440)
+    filter_->setBounds(1008, 43, filter_->preferredWidth(), Segments::kHeight);
+    const P n1[] = { P::NoiseFilterFreq, P::NoiseFilterRes, P::NoiseFilterEnv, P::NoiseAttack };
+    for (int i = 0; i < 4; ++i)
+        find(int(n1[i])).setBounds(1008 + 96 * i, 80, 90, 93);
+    find(int(P::NoiseDecay)).setBounds(1008, 177, 90, 93);
+    find(int(P::NoiseDecLo)).setBounds(1104, 177, 90, 93);
+    segFor(int(P::NoiseAtkMode)).setBounds(1206, 177, 216, 44);
+    segFor(int(P::NoiseDecayType)).setBounds(1206, 227, 216, 44);
+    noise_.setBounds(1008, 342, 246, 86);
+    filterCurve_.setBounds(1268, 342, 154, 86);
+
+    // bottom row (y 442..762): CLICK, DIST, EQ, ECHO, OUTPUT at 1 : 1.25 : 1 : 1 : 1.25
+    const float unit = 1180.0f / 5.5f;
+    const float bx[] = { 260.0f, 260.0f + unit, 260.0f + 2.25f * unit, 260.0f + 3.25f * unit, 260.0f + 4.25f * unit };
+    auto x = [&](int i) { return juce::roundToInt(bx[i]) + 18; };
+    find(int(P::ClickLevel)).setBounds(x(0), 480, 90, 93);
+    find(int(P::ClickType)).setBounds(x(0), 578, 90, 93);
+    dist_->setBounds(x(1), 482, dist_->preferredWidth(), Segments::kHeight);
+    find(int(P::DistAmount)).setBounds(x(1), 520, 90, 93);
+    find(int(P::EqFreq)).setBounds(x(2), 480, 90, 93);
+    find(int(P::EqGain)).setBounds(x(2), 578, 90, 93);
+    find(int(P::EchoFeedback)).setBounds(x(3), 480, 90, 93);
+    find(int(P::EchoAmount)).setBounds(x(3), 578, 90, 93);
+    find(int(P::Level)).setBounds(x(4), 480, 90, 93);
+    find(int(P::Pan)).setBounds(x(4) + 96, 480, 90, 93);
+    segFor(int(P::MuteGroup)).setBounds(x(4), 586, 120, 44);
+}
+
+void ChannelPage::block(juce::Graphics& g, juce::Rectangle<float> r, const juce::String& title, const juce::String& note) const
+{
+    g.setColour(colour::hairline);
+    g.fillRect(r.getRight() - 1.0f, r.getY(), 1.0f, r.getHeight());
+    g.fillRect(r.getX(), r.getBottom() - 1.0f, r.getWidth(), 1.0f);
+    const auto t = r.reduced(18.0f, 14.0f).withHeight(14.0f);
+    g.setColour(colour::white);
+    drawText(g, title, t, display(13.0f, 0.08f));
+    if (note.isNotEmpty())
+    {
+        g.setColour(colour::pale);
+        drawText(g, note, t.withTrimmedLeft(80.0f), label(15.0f, true, 0.06f), juce::Justification::centredRight);
+    }
+}
+
+void ChannelPage::paint(juce::Graphics& g)
+{
+    const bool muted = ctx_.muted(ch_);
+    g.fillAll(muted ? colour::deep : colour::red);
+    g.setColour(colour::white);
+    g.fillRect(0, 0, getWidth(), 2);
+    g.setColour(colour::hairline);
+    g.fillRect(259, 2, 1, getHeight() - 2);
+
+    // side
+    const auto name = waveNameOf(ctx_, ch_);
+    if (!PP::kSingle)
+    {
+        drawNumeral(g, juce::String(ch_ + 1), 24.0f, 124.0f, 120.0f, muted ? colour::mutedNumeral : colour::white);
+        g.setColour(colour::white);
+        drawText(g, name, { 28.0f, 136.0f, 204.0f, 26.0f }, label(24.0f, true, 0.08f));
+        if (ctx_.value(ch_, syd::host::kMute) != 0)
+            drawTag(g, { float(solo_->getRight() + 6), float(solo_->getY()), 52.0f, 20.0f }, "MUTED", colour::deep);
+    }
+    else
+    {
+        g.setColour(colour::white);
+        drawText(g, name, { 28.0f, 18.0f, 204.0f, 26.0f }, label(24.0f, true, 0.08f));
+    }
+    g.setColour(colour::pale.withAlpha(0.6f));
+    drawText(g, kDot, { float(copy_.getRight()), float(copy_.getY()), 16.0f, 18.0f }, label(14.0f), juce::Justification::centred);
+    drawText(g, kDot, { float(undo_.getRight()), float(undo_.getY()), 16.0f, 18.0f }, label(14.0f), juce::Justification::centred);
+
+    // blocks
+    block(g, { 260.0f, 2.0f, 600.0f, 440.0f }, "TONE", "BODY OF THE SOUND");
+    {
+        const juce::Rectangle<float> r { 860.0f, 2.0f, 130.0f, 440.0f };
+        g.setColour(colour::hairline);
+        g.fillRect(r.getRight() - 1.0f, r.getY(), 1.0f, r.getHeight());
+        g.fillRect(r.getX(), r.getBottom() - 1.0f, r.getWidth(), 1.0f);
+        g.setColour(colour::white);
+        drawText(g, "MIX", { r.getX(), 128.0f, r.getWidth(), 16.0f }, display(13.0f, 0.08f), juce::Justification::centred);
+    }
+    block(g, { 990.0f, 2.0f, 450.0f, 440.0f }, "NOISE", "SNARE WIRES, HATS, CLAPS");
+    const float unit = 1180.0f / 5.5f;
+    const float w[] = { unit, 1.25f * unit, unit, unit, 1.25f * unit };
+    const char* const titles[] = { "CLICK", "DIST", "EQ", "ECHO", "OUTPUT" };
+    float x = 260.0f;
+    for (int i = 0; i < 5; ++i)
+    {
+        juce::String note;
+        if (i == 3)
+            note = shownEcho_;
+        block(g, { x, 442.0f, w[i] + (i == 4 ? 1.0f : 0.0f), 321.0f }, titles[i], note);
+        x += w[i];
+    }
+}
+
+void ChannelPage::refresh()
+{
+    readout_.refresh();
+    tone_.refresh();
+    noise_.refresh();
+    filterCurve_.refresh();
+    for (auto& s : setup_)
+        s->refresh();
+    if (learn_ != nullptr)
+    {
+        const bool armed = ctx_.proc.learnChannel() == ch_;
+        const juce::String t = armed ? "Waiting" : "Learn";
+        if (learn_->text != t)
+        {
+            learn_->text = t;
+            learn_->colour = armed ? colour::white : colour::pale;
+            learn_->setBounds(learn_->getX(), learn_->getY(), learn_->preferredWidth() + 4, 18);
+            learn_->repaint();
+        }
+    }
+    undo_.repaint();
+    redo_.repaint();
+    const bool m = ctx_.muted(ch_);
+    const auto n = waveNameOf(ctx_, ch_) + juce::String(ctx_.value(ch_, syd::host::kMute));
+    const int sync = ctx_.value(-1, syd::host::kEchoSync);
+    auto* div = ctx_.param(-1, syd::host::kEchoDivision);
+    auto* tempo = ctx_.param(-1, syd::host::kEchoTempo);
+    const auto echo = sync != 0 ? "SYNC " + div->getCurrentValueAsText() : tempo->getCurrentValueAsText();
+    if (m != shownMuted_ || n != shownName_ || echo != shownEcho_)
+    {
+        shownMuted_ = m;
+        shownName_ = n;
+        shownEcho_ = echo;
+        repaint();
+    }
+}
+
+//==============================================================================
+LinkText::LinkText() { setMouseCursor(juce::MouseCursor::PointingHandCursor); }
+
+void LinkText::paint(juce::Graphics& g)
+{
+    g.setColour(isMouseOver() ? colour::white : colour::pale);
+    drawText(g, "lloydstellar.nl", getLocalBounds().toFloat(), label(14.0f, false, 0.08f), juce::Justification::centredRight);
+}
+
+void LinkText::mouseUp(const juce::MouseEvent& e)
+{
+    if (!e.mods.isPopupMenu() && getLocalBounds().contains(e.getPosition()))
+        juce::URL("https://lloydstellar.nl").launchInDefaultBrowser();
+}
+} // namespace ui
