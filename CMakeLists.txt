@@ -21,7 +21,14 @@ add_library(syd_core STATIC
     src/core/Params.cpp
     src/core/Program.cpp
     src/core/Tables.cpp
-    src/core/Tail.cpp)
+    src/core/Tail.cpp
+    src/core/Tone.cpp
+    src/core/ToneAnalog.cpp
+    src/core/ToneCymbal.cpp
+    src/core/ToneFm.cpp
+    src/core/TonePartials.cpp
+    src/core/ToneTables.cpp
+    src/core/ToneTRing.cpp)
 target_include_directories(syd_core PUBLIC src/core)
 if(MSVC)
     target_compile_options(syd_core PRIVATE /W3)

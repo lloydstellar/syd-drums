@@ -4,7 +4,7 @@
 // insertion, EQ), level/pan/master with smoothing, the output sum with clipping and the multi-out
 // routing; the noise generator, noise envelope, VCA and noise filter; the click generator; voice
 // start with velocity curves, the note map and chromatic mode; the echo scheduler and the mute
-// group. The tone models are not built yet: a channel's tone input is zero until they are.
+// group; the tone models (Tone.h).
 //
 // The public contract for the plugin shell is listed in API.md next to this file.
 #pragma once
@@ -17,6 +17,7 @@
 #include "Params.h"
 #include "Program.h"
 #include "Tail.h"
+#include "Tone.h"
 
 #include <array>
 #include <atomic>
@@ -137,6 +138,11 @@ public:
     int32_t pitchOffset(int ch) const { return pitchOffset_[size_t(ch)]; }
     const EchoList& echoList() const { return echoList_; }
     const EchoRing& echoRing() const { return echoRing_; }
+    const ToneChannel& tone(int ch) const { return tone_[size_t(ch)]; }
+    // Replaces the per-hit random values of the tone models (tone-common.md 11), for tests and
+    // the comparison with the reference. nullptr restores the engine's own generator. The
+    // source must outlive the engine or be reset before it is destroyed.
+    void setToneRandom(ToneRandom* r) { random_ = r ? r : &ownRandom_; }
     // Voice starts of the last renderFrame call (channel, velocity after the curve, echo or hit).
     struct VoiceStart
     {
@@ -166,6 +172,7 @@ private:
     void updateMutes();
     int resolvedBus(int ch) const;
     NoiseEnvSettings envSettings(int ch) const;
+    ToneSettings toneSettings(int ch) const;
     void latch(int ch);
     void trigger(int ch, int vel7, int32_t pitch);
     void runGroup(int ch, uint16_t n);
@@ -199,6 +206,9 @@ private:
     std::array<NoiseChannel, kNumChannels> noiseCh_ {};
     std::array<Click, kNumChannels> click_ {};
     std::array<int32_t, kNumChannels> lastWord_ {};
+    std::array<ToneChannel, kNumChannels> tone_ {};
+    XorShiftRandom ownRandom_;
+    ToneRandom* random_ = &ownRandom_;
     std::array<int32_t, kNumChannels> pitchOffset_ {};
     std::array<std::atomic<uint32_t>, kNumChannels> hitCount_ {};
     std::vector<VoiceStart> starts_;

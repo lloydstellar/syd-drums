@@ -33,6 +33,7 @@ Engine::Engine(bool referenceMode) : reference_(referenceMode), output_(referenc
         for (const auto& info : paramTable())
             applyParam(ch, info.id, -1);
         latch(ch); // initial envelope block, filter env and click words, without a live-edit reload
+        tone_[size_t(ch)].set(toneSettings(ch));
     }
 }
 
@@ -72,10 +73,30 @@ NoiseEnvSettings Engine::envSettings(int ch) const
     return s;
 }
 
+ToneSettings Engine::toneSettings(int ch) const
+{
+    const ChannelParams& cp = params_[size_t(ch)];
+    ToneSettings s;
+    s.code = waveCodeFromIndex(cp[Param::ToneWave]);
+    s.spectra = cp[Param::ToneSpectra];
+    s.timbre = cp[Param::ToneTimbre];
+    s.timbEnv = cp[Param::ToneTimbEnv];
+    s.timbDec = cp[Param::ToneTimbDec];
+    s.punch = cp[Param::TonePunch];
+    s.decayType = cp[Param::ToneDecayType];
+    s.decay = cp[Param::ToneDecay];
+    s.decLo = cp[Param::ToneDecLo];
+    s.pitch = cp[Param::TonePitch];
+    s.bend = cp[Param::ToneBend];
+    s.bendTime = cp[Param::ToneBendTime];
+    return s;
+}
+
 // Normal mode: the hit-shaping parameters are read at each trigger (parameters.md, Read = hit).
 void Engine::latch(int ch)
 {
     const ChannelParams& cp = params_[size_t(ch)];
+    tone_[size_t(ch)].set(toneSettings(ch));
     noiseCh_[size_t(ch)].setEnvSettings(envSettings(ch), false);
     noiseCh_[size_t(ch)].setFilterEnv(cp[Param::NoiseFilterEnv]);
     click_[size_t(ch)].set(cp[Param::ClickType], cp[Param::ClickLevel]);
@@ -98,9 +119,40 @@ void Engine::applyParam(int ch, Param p, int old)
     }
     switch (p)
     {
+    case Param::ToneWave:
+    case Param::ToneTimbEnv:
+    case Param::ToneTimbDec:
+    case Param::TonePunch:
+    case Param::ToneDecayType:
+    case Param::ToneDecay:
+    case Param::ToneDecLo:
+    case Param::TonePitch:
+    case Param::ToneBend:
+    case Param::ToneBendTime:
+        // hit-shaping: at once in reference mode (tone-common.md 10), else at the next trigger
+        if (reference_ && old >= 0)
+            tone_[size_t(ch)].set(toneSettings(ch), ToneChannel::touchedBy(p, cp[p]));
+        break;
+    case Param::ToneSpectra:
+    case Param::ToneTimbre:
+        if (old >= 0)
+        {
+            // live in both modes; in normal mode the other tone words stay as latched
+            if (reference_)
+                tone_[size_t(ch)].set(toneSettings(ch), ToneChannel::touchedBy(p, cp[p]));
+            else
+            {
+                ToneSettings s = tone_[size_t(ch)].settings();
+                s.spectra = cp[Param::ToneSpectra];
+                s.timbre = cp[Param::ToneTimbre];
+                tone_[size_t(ch)].set(s);
+            }
+        }
+        break;
     case Param::Mix:
     case Param::NoiseFilterType:
         toneGain_[size_t(ch)] = mix::toneGain(cp[Param::Mix]);
+        tone_[size_t(ch)].setGain(toneGain_[size_t(ch)]);
         noiseWord_[size_t(ch)] = mix::noiseWord(cp[Param::Mix], FilterType(cp[Param::NoiseFilterType]));
         nc.setNoiseWord(noiseWord_[size_t(ch)]);
         if (p == Param::NoiseFilterType)
@@ -261,6 +313,7 @@ void Engine::trigger(int ch, int vel7, int32_t pitch)
     {
         midiSlot_[size_t(ch)] = vel7;
         pitchOffset_[size_t(ch)] = pitch;
+        tone_[size_t(ch)].setPitchOffset(pitch);
     }
 }
 
@@ -302,6 +355,8 @@ void Engine::startHit(int ch, int vel7)
 
     if (!reference_)
         latch(ch);
+    tone_[size_t(ch)].setPitchOffset(pitchOffset_[size_t(ch)]);
+    tone_[size_t(ch)].trigger(v, *random_, ch);
     noiseCh_[size_t(ch)].trigger(v, false);
     click_[size_t(ch)].trigger(v);
     starts_.push_back({ ch, v, false });
@@ -315,6 +370,8 @@ void Engine::startEcho(const EchoTrigger& t)
         pitchOffset_[size_t(t.ch)] = t.pitch;
         latch(t.ch);
     }
+    tone_[size_t(t.ch)].setPitchOffset(pitchOffset_[size_t(t.ch)]);
+    tone_[size_t(t.ch)].trigger(t.vel, *random_, t.ch);
     noiseCh_[size_t(t.ch)].trigger(t.vel, true);
     click_[size_t(t.ch)].trigger(t.vel);
     starts_.push_back({ t.ch, t.vel, true });
@@ -337,6 +394,7 @@ void Engine::choke(int ch)
         else if (params_[size_t(m)][Param::MuteGroup])
         {
             noiseCh_[size_t(m)].choke();
+            tone_[size_t(m)].choke();
             purgeEcho(m);
         }
     }
@@ -375,19 +433,33 @@ void Engine::runGroup(int ch, uint16_t n)
 {
     NoiseChannel& nc = noiseCh_[size_t(ch)];
     Click& ck = click_[size_t(ch)];
+    ToneChannel& tn = tone_[size_t(ch)];
     if (n & 1)
     {
         nc.tick();
         ck.tickF2();
+        tn.tickF2();
     }
     else if ((n & 3) == 2)
+    {
         ck.tickF4();
+        tn.tickF4();
+    }
     else if ((n & 15) == 8)
+    {
         ck.tickF16();
+        tn.tickF16();
+    }
     else if ((n & 31) == 16)
+    {
         nc.gateAndUpdate();
+        tn.tickF32();
+    }
     else if ((n & 255) == 128)
+    {
+        tn.tickF256();
         nc.renormUp();
+    }
 }
 
 // Normal mode, at the start of a frame: task groups, then note starts and due echo repeats at
@@ -476,6 +548,7 @@ void Engine::boundaryReference()
                 eventQueue_.pop_front();
                 midiSlot_[size_t(e.ch)] = e.vel7;
                 pitchOffset_[size_t(e.ch)] = e.pitch;
+                tone_[size_t(e.ch)].setPitchOffset(e.pitch);
             }
         }
         else if (which == 1)
@@ -490,6 +563,7 @@ void Engine::boundaryReference()
             if (echoRing_.tick(echoTicks_, echoTicksPerRepeat(), [this](int ch) { return echoParams(ch); }, e))
             {
                 pitchOffset_[size_t(e.ch)] = e.pitch;
+                tone_[size_t(e.ch)].setPitchOffset(e.pitch);
                 echoSlot_[size_t(e.ch)] = e.vel;
             }
         }
@@ -526,7 +600,8 @@ void Engine::renderFrame(FrameOutput& out, const TailInput* inject, FrameTaps* t
     {
         NoiseChannel& nc = noiseCh_[size_t(ch)];
         nc.process(lastWord_[size_t(ch)]);
-        TailInput in { 0, nc.tap(), nc.shift(), click_[size_t(ch)].output() };
+        const fx::Acc tone = tone_[size_t(ch)].process();
+        TailInput in { tone, nc.tap(), nc.shift(), click_[size_t(ch)].output() };
         if (inject)
             in = inject[ch];
         const fx::Acc sum = tailSum(in.tone, in.noiseTap, in.noiseShift);
