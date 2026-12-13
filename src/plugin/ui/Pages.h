@@ -67,6 +67,18 @@ private:
     float mainMeter_ = 0;
     double clipUntil_ = 0;
     juce::Point<float> mouse_;
+
+    // what the strip shows, so tick() repaints only when something changed
+    struct Shown
+    {
+        std::array<bool, 6> lit {}, muted {};
+        std::array<juce::String, 6> tag;
+        std::array<float, 6> meter {};
+        float mainMeter = 0;
+        bool clip = false;
+        int page = -1;
+        bool operator==(const Shown&) const = default;
+    } shown_;
 };
 
 class Header final : public juce::Component, public juce::TooltipClient
@@ -133,7 +145,7 @@ private:
     std::vector<std::unique_ptr<Knob>> knobs_;
     ValueText level_, pan_;
     LevelBar bar_;
-    bool shownMuted_ = false;
+    bool shownMuted_ = false, shownLit_ = false;
     juce::String shownName_, shownNote_;
 };
 

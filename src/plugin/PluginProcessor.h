@@ -208,6 +208,7 @@ private:
     syd::EngineBridge bridge_;
     syd::Resampler resampler_;
     int64_t hostPos_ = 0;
+    bool freshEngine_ = true; // until the first block after prepareToPlay has applied its settings
 
     std::vector<HostParam> hostParams_;
     std::vector<int> applied_, scratch_; // last applied values, values read this block
@@ -221,6 +222,9 @@ private:
     std::atomic<int> learnChannel_ { -1 };
     std::array<std::atomic<bool>, syd::kNumBuses> busEnabled_ {};
     std::array<int, syd::kNumBuses> appliedBus_ {};
+    // Host samples for which OUT n is still resampled after the last channel left it (its
+    // resampler window still holds that channel's last frames); 0: nothing plays there.
+    std::array<int, syd::kNumBuses> busHold_ {};
     std::array<std::atomic<uint32_t>, syd::kNumChannels> hits_ {};
     std::array<std::atomic<int>, syd::kNumChannels> auditions_ {};
 

@@ -24,7 +24,7 @@ Engine::Engine(bool referenceMode) : reference_(referenceMode), output_(referenc
     pending_.reserve(256);
     notes_.reserve(256);
     repeats_.reserve(EchoList::kCapacity);
-    starts_.reserve(256);
+    starts_.reserve(256 + EchoList::kCapacity); // the notes and the echo repeats of one frame
     output_.setMaster(global_.masterLevel);
     for (int ch = 0; ch < kNumChannels; ++ch)
     {
@@ -331,12 +331,17 @@ void Engine::noteOnNote(int midiNote, int velocity, int midiChannel)
 
 void Engine::trigger(int ch, int vel7, int32_t pitch)
 {
-    hitCount_[size_t(ch)].fetch_add(1, std::memory_order_relaxed);
     if (!reference_)
     {
+        // More note-ons in one frame than the reserved list holds (256) are dropped, so the
+        // audio thread never allocates; nobody hears the difference in a burst that dense.
+        if (pending_.size() >= pending_.capacity())
+            return;
+        hitCount_[size_t(ch)].fetch_add(1, std::memory_order_relaxed);
         pending_.push_back({ ch, vel7, pitch });
         return;
     }
+    hitCount_[size_t(ch)].fetch_add(1, std::memory_order_relaxed);
     if (clocks_.serialiseEvents)
         eventQueue_.push_back({ ch, vel7, pitch });
     else

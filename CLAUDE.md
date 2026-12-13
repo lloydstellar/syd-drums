@@ -33,6 +33,7 @@ Read first:
   - `syd-render`: program and hits to WAV, for tests and the comparison with the reference.
   - `syd-resampler-check`: measures the resampler (passband, images, latency, block-size independence, event timing, speed). Part of `ctest`.
   - `syd-ui-snapshot out.png [scale] [--page N] [--width W] [--mute N] [--solo N] [--hover]`: the editor as a PNG without a window (page 0 = KIT, 1..6 = channel; width 1100 for a laptop size; run under `xvfb-run -a`). `--selftest` checks the processor (parameter count and order, names, state round trip, kit load, latency, block-size independence). `syd-ui-snapshot-single` does the same for Syd Drums Single. Part of `ctest` when the plugin is built.
+  - `syd-plugin-check`: the processor in an offline host (PLAN phase 7): plugin output equal to the engine resampled by the same Resampler (44.1/48/96 kHz, block sizes 1..4096, every built-in kit), Echo Sync on a host tempo, outputs, mute groups, chromatic mode, velocity curves, MIDI channel and learn, kit loads while sounding, state and USER bank (in a temporary HOME), and real-time safety (malloc, free and mutex locks are counted during processBlock). `--cpu` measures processBlock, `--ui-cpu [page [idle]]` the editor in a window (under `xvfb-run -a`). `syd-plugin-check-single` does the same for Syd Drums Single. Part of `ctest` when the plugin is built. What is tested, for users: `docs/testing.md`.
 - `tests/`: unit tests of the core.
 
 Plugin identity: manufacturer code `Lstl`; Syd Drums `Sdrm`, `com.lloydstellar.syddrums`, LV2 URI `https://github.com/lloydstellar/syd-drums`; Syd Drums Single `Sdrs`, `com.lloydstellar.syddrumssingle`, LV2 URI `https://github.com/lloydstellar/syd-drums/single`. Never change these after a release: hosts would treat the plugins as new ones.
@@ -75,6 +76,8 @@ Windows: on Erik's own PC, see `docs/BUILD_WINDOWS.md` (`scripts/build-windows.p
 - Host sample `h` is engine time `h * Fs / F_host`, exact. The resampler's latency is a whole number of host samples and is reported to the host.
 - Note-ons start before the engine frame `ceil(h * Fs / F_host)` (voice.md 4); they wait in a small queue until the resampler asks for that frame.
 - Parameter and setup changes of a host block take effect at the engine frame of the block's first sample, before any note of the block. A kit load or state restore is taken as one change (a sequence counter keeps the audio thread from applying half of it).
+- A Wave change normally fades the old wave out first (about 27 ms, tone-common.md 2.1). The first block after `prepareToPlay` selects its waves at once, since nothing sounds yet, so a fresh instance renders exactly like `syd-render` with the same kit.
+- Outputs that no channel is routed to are not resampled (they stay zero); an output keeps running for one resampler window after its last channel leaves.
 - The output depends only on the sample position, not on the host block size; the self test checks this.
 
 ## Writing for users

@@ -186,6 +186,31 @@ if(SYD_BUILD_PLUGIN)
             add_test(NAME ${toolName} COMMAND ${toolName} --selftest)
             set_tests_properties(${toolName} PROPERTIES ENVIRONMENT "LLOYDSTELLAR_NO_UPDATE_CHECK=1")
         endif()
+
+        # offline host test: plugin output against the engine, features, state, real-time safety,
+        # and the CPU measurements (--cpu, --ui-cpu)
+        if(SYD_BUILD_TESTS)
+            if(ARG_SINGLE)
+                set(checkName syd-plugin-check-single)
+            else()
+                set(checkName syd-plugin-check)
+            endif()
+            juce_add_console_app(${checkName} PRODUCT_NAME "${checkName}")
+            target_sources(${checkName} PRIVATE src/tools/syd-plugin-check/main.cpp ${SYD_PLUGIN_SOURCES})
+            target_include_directories(${checkName} PRIVATE src/plugin)
+            lloydstellar_add_update_check(${checkName})
+            target_compile_definitions(${checkName} PRIVATE
+                SYD_SINGLE=${ARG_SINGLE}
+                JucePlugin_Name="${ARG_PRODUCT_NAME}"
+                JucePlugin_VersionString="${PROJECT_VERSION}"
+                JUCE_WEB_BROWSER=0
+                JUCE_USE_CURL=0
+                JUCE_MODAL_LOOPS_PERMITTED=1)
+            target_link_libraries(${checkName} PRIVATE
+                syd_core syd_preset_data syd_ui_data juce::juce_audio_utils juce::juce_gui_extra juce::juce_recommended_config_flags)
+            add_test(NAME ${checkName} COMMAND ${checkName})
+            set_tests_properties(${checkName} PROPERTIES ENVIRONMENT "LLOYDSTELLAR_NO_UPDATE_CHECK=1")
+        endif()
     endfunction()
 
     syd_add_plugin(SydDrums

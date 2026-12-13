@@ -210,6 +210,31 @@ TEST(voice_note_map_and_chromatic)
     CHECK(e.hitCount(3) == before + 1, "hit counter");
 }
 
+// A burst of note-ons in one frame never grows the engine's note list (no allocation on the audio
+// thread): beyond the reserved 256 the rest of the burst is dropped.
+TEST(voice_note_burst_does_not_allocate)
+{
+    Engine e(false);
+    quietKit(e);
+    FrameOutput out {};
+    e.renderFrame(out);
+    uint32_t before = 0;
+    for (int ch = 0; ch < kNumChannels; ++ch)
+        before += e.hitCount(ch);
+    for (int i = 0; i < 1000; ++i)
+        e.noteOn(i % kNumChannels, 1 + i % 127);
+    uint32_t after = 0;
+    for (int ch = 0; ch < kNumChannels; ++ch)
+        after += e.hitCount(ch);
+    e.renderFrame(out);
+    CHECK(after - before == 256, "256 of 1000 note-ons in one frame are taken (%u)", after - before);
+    CHECK(e.voiceStarts().size() == 256, "and start (%zu)", e.voiceStarts().size());
+    for (int i = 0; i < 6; ++i)
+        e.noteOn(i, 100);
+    e.renderFrame(out);
+    CHECK(e.voiceStarts().size() == 6, "the next frame takes notes again");
+}
+
 TEST(echo_normal_mode_exact_grid)
 {
     Engine e(false);

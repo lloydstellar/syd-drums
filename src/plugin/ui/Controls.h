@@ -264,6 +264,7 @@ public:
     void mouseEnter(const juce::MouseEvent&) override { repaint(); }
     void mouseExit(const juce::MouseEvent&) override { repaint(); }
     void mouseUp(const juce::MouseEvent&) override;
+    void refresh(); // repaints when enabledFn's answer changed
     juce::String text;
     std::function<void()> onClick;
     std::function<bool()> enabledFn;
@@ -272,6 +273,9 @@ public:
     juce::Colour colour = colour::pale;
     juce::Justification just = juce::Justification::centredLeft;
     int preferredWidth() const;
+
+private:
+    int shownEnabled_ = -1;
 };
 
 // One row of the channel setup (not host parameters): label left, value right. Drag and wheel

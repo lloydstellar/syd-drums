@@ -318,6 +318,24 @@ void StatusStrip::tick()
     mainMeter_ = juce::jmax(meterFraction(ctx_.proc.takeMainPeak()), mainMeter_ - 0.03f);
     if (ctx_.proc.takeClip())
         clipUntil_ = now + 1500.0;
+
+    // Repaint only when the lights, meters, clip, mute and solo marks or the page changed: an
+    // idle editor then draws nothing.
+    Shown s;
+    for (int i = 0; i < PP::kChannels; ++i)
+    {
+        s.lit[size_t(i)] = now < ctx_.hitFlashUntil[size_t(i)];
+        s.muted[size_t(i)] = ctx_.muted(i);
+        if (!PP::kSingle)
+            s.tag[size_t(i)] = ctx_.tag(i);
+        s.meter[size_t(i)] = meter_[size_t(i)];
+    }
+    s.mainMeter = mainMeter_;
+    s.clip = now < clipUntil_;
+    s.page = actions_.page ? actions_.page() : 0;
+    if (s == shown_)
+        return;
+    shown_ = s;
     repaint();
 }
 
@@ -717,14 +735,21 @@ juce::String KitColumn::getTooltip()
 void KitColumn::refresh()
 {
     const bool m = ctx_.muted(ch_);
-    const auto n = ctx_.proc.channelName(ch_) + "|" + waveNameOf(ctx_, ch_) + (ctx_.hitLit(ch_) ? "*" : "");
+    const auto n = ctx_.proc.channelName(ch_) + "|" + waveNameOf(ctx_, ch_);
     const auto note = uitext::noteName(ctx_.proc.setup(PP::kMidiNote, ch_)) + ctx_.tag(ch_);
+    const bool lit = ctx_.hitLit(ch_);
     if (m != shownMuted_ || n != shownName_ || note != shownNote_)
     {
         shownMuted_ = m;
         shownName_ = n;
         shownNote_ = note;
+        shownLit_ = lit;
         repaint();
+    }
+    else if (lit != shownLit_)
+    {
+        shownLit_ = lit;
+        repaint(0, 0, getWidth(), 6); // only the hit light along the top edge
     }
 }
 
@@ -789,8 +814,8 @@ void KitPage::refresh()
 {
     readout_.refresh();
     midiIn_.refresh();
-    undo_.repaint();
-    redo_.repaint();
+    undo_.refresh();
+    redo_.refresh();
     for (auto& c : columns_)
         c->refresh();
 }
@@ -1159,10 +1184,16 @@ void ChannelPage::refresh()
             learn_->repaint();
         }
     }
-    undo_.repaint();
-    redo_.repaint();
+    undo_.refresh();
+    redo_.refresh();
     const bool m = ctx_.muted(ch_);
-    const auto n = ctx_.proc.channelName(ch_) + "|" + waveNameOf(ctx_, ch_) + ctx_.tag(ch_) + (ctx_.hitLit(ch_) ? "*" : "");
+    const auto n = ctx_.proc.channelName(ch_) + "|" + waveNameOf(ctx_, ch_) + ctx_.tag(ch_);
+    const bool lit = ctx_.hitLit(ch_);
+    if (lit != shownLit_)
+    {
+        shownLit_ = lit;
+        repaint(0, 2, 259, 6); // only the hit light along the top of the side column
+    }
     const int sync = ctx_.value(-1, syd::host::kEchoSync);
     auto* div = ctx_.param(-1, syd::host::kEchoDivision);
     auto* tempo = ctx_.param(-1, syd::host::kEchoTempo);

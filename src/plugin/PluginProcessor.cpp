@@ -217,6 +217,8 @@ void PluginProcessor::prepareToPlay(double sampleRate, int)
     bridge_.reset(); // a fresh engine with the current settings, so renders repeat exactly
     hostPos_ = 0;
     queueHead_ = queueTail_ = 0;
+    freshEngine_ = true;
+    busHold_.fill(0);
     processorLayoutsChanged();
 }
 
@@ -348,6 +350,15 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 
     // This block's settings take effect at that frame, before any note of the block.
     syncState();
+    if (freshEngine_)
+    {
+        // The first block after prepareToPlay brings the kit (a state restored or a kit loaded
+        // before playback). Nothing sounds yet, so its waves are selected at once instead of
+        // after the fade of a wave change (tone-common.md 2.1): the plugin then starts exactly
+        // as syd-render renders the same kit.
+        bridge_.finishWaveSwitches();
+        freshEngine_ = (stateSeq_.load() & 1) != 0; // a kit load in progress: try again next block
+    }
     double bpm = 120.0;
     bool tempoValid = false;
     if (auto* ph = getPlayHead())
@@ -389,12 +400,26 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         queueEvent(e);
     }
 
+    // An output that no channel is routed to carries only zeros: the resampler skips it (the
+    // buffer is already cleared). It keeps running for one resampler window after the last
+    // channel leaves it, so the end of that channel's sound comes out complete.
+    std::array<bool, syd::kNumBuses> active {};
+    active[0] = true;
+    for (int b = 1; b < kOutputBuses; ++b)
+    {
+        bool used = false;
+        for (int ch = 0; ch < kChannels; ++ch)
+            used = used || appliedSetup_[kOutput][size_t(ch)] == b;
+        active[size_t(b)] = used || busHold_[size_t(b)] > 0;
+        busHold_[size_t(b)] = used ? 2 * resampler_.latency() + 4 : std::max(0, busHold_[size_t(b)] - n);
+    }
+
     std::array<float*, syd::Resampler::kMaxChannels> out {};
     uint32_t mask = 0;
     for (int b = 0; b < kOutputBuses; ++b)
     {
         const auto* bus = getBus(false, b);
-        if (bus == nullptr || !bus->isEnabled())
+        if (bus == nullptr || !bus->isEnabled() || !active[size_t(b)])
             continue;
         auto bb = getBusBuffer(buffer, false, b);
         if (bb.getNumChannels() < 2)

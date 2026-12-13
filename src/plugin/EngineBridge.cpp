@@ -66,7 +66,10 @@ void EngineBridge::reset()
     engine_ = std::make_unique<Engine>();
     hits_.fill(0);
     applyAll();
+    finishWaveSwitches(); // nothing sounds yet: the waves of the settings are selected at once
 }
+
+void EngineBridge::finishWaveSwitches() { SYD_ENGINE_CALL(finishWaveSwitches); }
 
 void EngineBridge::applyAll()
 {

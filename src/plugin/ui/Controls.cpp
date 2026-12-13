@@ -745,6 +745,16 @@ void ActionText::paint(juce::Graphics& g)
     drawText(g, text.toUpperCase(), getLocalBounds().toFloat(), ui::label(fontSize, semiBold), just);
 }
 
+void ActionText::refresh()
+{
+    const int enabled = (enabledFn ? enabledFn() : true) ? 1 : 0;
+    if (enabled != shownEnabled_)
+    {
+        shownEnabled_ = enabled;
+        repaint();
+    }
+}
+
 void ActionText::mouseUp(const juce::MouseEvent& e)
 {
     if (e.mods.isPopupMenu() || !getLocalBounds().contains(e.getPosition()) || e.mouseWasDraggedSinceMouseDown())
@@ -882,7 +892,7 @@ void SetupRow::mouseDoubleClick(const juce::MouseEvent& e)
 void SetupRow::mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails& w)
 {
     const float dy = w.isReversed ? -w.deltaY : w.deltaY;
-    if (dy != 0.0f)
+    if (dy > 0.0f || dy < 0.0f)
         step(dy > 0 ? 1 : -1);
 }
 } // namespace ui
