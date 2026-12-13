@@ -43,6 +43,17 @@ jobs:
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
 
+      # a test that crashed leaves a report with its backtrace
+      - name: Crash reports
+        if: failure()
+        run: |
+          for f in ~/Library/Logs/DiagnosticReports/*.ips; do
+            [ -f "$f" ] || continue
+            echo "== $f"
+            head -c 60000 "$f"
+            echo
+          done
+
       - name: Check the bundles
         run: |
           for p in "SydDrums:Syd Drums" "SydDrumsSingle:Syd Drums Single"; do
@@ -71,6 +82,13 @@ jobs:
           echo "PKG=$DIR/Syd-Drums-$VERSION-macOS.pkg" >> "$GITHUB_ENV"
           cd dist
           zip -r -X "$GITHUB_WORKSPACE/Syd-Drums-$VERSION-macOS.zip" "Syd Drums $VERSION"
+
+      # what the installer holds: every bundle, and the architectures of its binaries
+      - name: List the package
+        run: |
+          pkgutil --expand-full "$PKG" "$RUNNER_TEMP/pkg"
+          find "$RUNNER_TEMP/pkg" -name "*.vst3" -o -name "*.component" -o -name "*.app" | sort
+          find "$RUNNER_TEMP/pkg" -path "*/Contents/MacOS/*" -type f -print0 | xargs -0 lipo -info
 
       # install the package as a user would and validate the installed, ad-hoc
       # signed Audio Units

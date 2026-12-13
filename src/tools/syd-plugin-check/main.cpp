@@ -19,6 +19,8 @@
 #include "PluginProcessor.h"
 #include "Presets.h"
 #include "Resampler.h"
+#include "UserBank.h"
+#include "common/Platform.h"
 
 #include <juce_gui_extra/juce_gui_extra.h>
 
@@ -1116,16 +1118,7 @@ void previewChecks()
 
 // -------------------------------------------------------------------------------------- CPU
 
-double threadSeconds()
-{
-#if SYD_RT_HOOKS
-    timespec ts {};
-    clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts);
-    return double(ts.tv_sec) + 1e-9 * double(ts.tv_nsec);
-#else
-    return juce::Time::getMillisecondCounterHiRes() * 1e-3;
-#endif
-}
+double threadSeconds() { return tools::threadCpuSeconds(); }
 
 // Six channels on one wave, long decays, hit densely (each channel every 60 ms, staggered).
 Kit heavyKit(int wave)
@@ -1305,12 +1298,7 @@ int uiCpuReport(int onlyPage, bool withAudio)
         Window() : DocumentWindow("syd-plugin-check", juce::Colours::black, 0) {}
     };
     double processStart = 0.0;
-    auto processSeconds = []
-    {
-        timespec ts {};
-        clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &ts);
-        return double(ts.tv_sec) + 1e-9 * double(ts.tv_nsec);
-    };
+    auto processSeconds = [] { return tools::processCpuSeconds(); };
     const int pages[] = { 0, 1 };
     for (int page : pages)
     {
@@ -1364,13 +1352,15 @@ int uiCpuReport(int onlyPage, bool withAudio)
 
 int main(int argc, char** argv)
 {
-    // A private USER bank and settings folder, so the test never touches the real ones. JUCE
-    // puts the user's application data under ~/.config on Linux and reads ~ from HOME.
+    std::setvbuf(stdout, nullptr, _IONBF, 0); // every line reaches the log, even before a crash
+
+    // A private USER bank and settings folder, so the test never touches the real ones
+    // (UserBank::kTestDataDirVariable; HOME doesn't move the data folder on macOS or Windows).
     const auto home = juce::File::getSpecialLocation(juce::File::tempDirectory)
                           .getChildFile("syd-plugin-check-" + juce::String(juce::Time::currentTimeMillis()));
     home.createDirectory();
-    setenv("HOME", home.getFullPathName().toRawUTF8(), 1);
-    setenv("LLOYDSTELLAR_NO_UPDATE_CHECK", "1", 1);
+    tools::setEnv(UserBank::kTestDataDirVariable, home.getFullPathName().toRawUTF8());
+    tools::setEnv("LLOYDSTELLAR_NO_UPDATE_CHECK", "1");
 
     juce::ScopedJuceInitialiser_GUI gui;
     const juce::String arg = argc > 1 ? argv[1] : "";

@@ -4,6 +4,10 @@ UserBank::UserBank() { reload(); }
 
 juce::File UserBank::file()
 {
+    const auto testDir = juce::SystemStats::getEnvironmentVariable(kTestDataDirVariable, {});
+    if (testDir.isNotEmpty() && juce::File::isAbsolutePath(testDir))
+        return juce::File(testDir).getChildFile("User Bank.json");
+
     auto dir = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory);
 #if JUCE_MAC
     dir = dir.getChildFile("Application Support"); // JUCE gives ~/Library on macOS

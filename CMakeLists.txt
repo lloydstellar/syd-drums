@@ -179,8 +179,8 @@ if(SYD_BUILD_PLUGIN)
             set(toolName syd-ui-snapshot)
         endif()
         juce_add_console_app(${toolName} PRODUCT_NAME "${toolName}")
-        target_sources(${toolName} PRIVATE src/tools/syd-ui-snapshot/main.cpp ${SYD_PLUGIN_SOURCES})
-        target_include_directories(${toolName} PRIVATE src/plugin)
+        target_sources(${toolName} PRIVATE src/tools/syd-ui-snapshot/main.cpp src/tools/common/Platform.cpp ${SYD_PLUGIN_SOURCES})
+        target_include_directories(${toolName} PRIVATE src/plugin src/tools)
         lloydstellar_add_update_check(${toolName})
         target_compile_definitions(${toolName} PRIVATE
             SYD_SINGLE=${ARG_SINGLE}
@@ -204,8 +204,8 @@ if(SYD_BUILD_PLUGIN)
                 set(checkName syd-plugin-check)
             endif()
             juce_add_console_app(${checkName} PRODUCT_NAME "${checkName}")
-            target_sources(${checkName} PRIVATE src/tools/syd-plugin-check/main.cpp ${SYD_PLUGIN_SOURCES})
-            target_include_directories(${checkName} PRIVATE src/plugin)
+            target_sources(${checkName} PRIVATE src/tools/syd-plugin-check/main.cpp src/tools/common/Platform.cpp ${SYD_PLUGIN_SOURCES})
+            target_include_directories(${checkName} PRIVATE src/plugin src/tools)
             lloydstellar_add_update_check(${checkName})
             target_compile_definitions(${checkName} PRIVATE
                 SYD_SINGLE=${ARG_SINGLE}

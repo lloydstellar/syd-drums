@@ -20,9 +20,8 @@
 #include "PluginProcessor.h"
 #include "Presets.h"
 #include "Randomizer.h"
-#if !SYD_SINGLE
 #include "UserBank.h"
-#endif
+#include "common/Platform.h"
 
 #include <juce_gui_extra/juce_gui_extra.h>
 
@@ -101,6 +100,12 @@ std::vector<float> renderLinear(int blockPattern, double rate, double seconds)
 int selfTest()
 {
     std::printf("%s %s self test\n", JucePlugin_Name, JucePlugin_VersionString);
+
+    // The USER bank and Interface.settings in a temporary folder, so the user's own files stay
+    // untouched (UserBank::kTestDataDirVariable)
+    const auto tmp = juce::File::getSpecialLocation(juce::File::tempDirectory).getNonexistentChildFile("syd-selftest-data", "");
+    tmp.createDirectory();
+    tools::setEnv(UserBank::kTestDataDirVariable, tmp.getFullPathName().toRawUTF8());
 
     const auto missing = syd::EngineBridge::missingEngineFunctions();
     std::printf("  engine functions the bridge still stands in for: %s\n",
@@ -303,13 +308,11 @@ int selfTest()
     }
 
 #if !SYD_SINGLE
-    // USER bank with channel names, in a temporary HOME so the user's own bank stays untouched
+    // USER bank with channel names, in the temporary data folder
     {
-        const auto tmp = juce::File::getSpecialLocation(juce::File::tempDirectory).getNonexistentChildFile("syd-selftest-home", "");
-        tmp.createDirectory();
-        const char* home = std::getenv("HOME");
-        const std::string savedHome = home != nullptr ? home : "";
-        setenv("HOME", tmp.getFullPathName().toRawUTF8(), 1);
+        const bool private_ = UserBank::file().isAChildOf(tmp);
+        check(private_, "the USER bank is in the test folder: " + UserBank::file().getFullPathName());
+        if (private_) // never write to the real USER bank
         {
             Kit k;
             k.name = "NAMED";
@@ -336,11 +339,6 @@ int selfTest()
                       && std::all_of(o.channelNames.begin(), o.channelNames.end(), [](const auto& n) { return n.isEmpty(); }),
                   "an older USER bank file loads with empty channel names");
         }
-        if (savedHome.empty())
-            unsetenv("HOME");
-        else
-            setenv("HOME", savedHome.c_str(), 1);
-        tmp.deleteRecursively();
     }
 #endif
 
@@ -382,6 +380,7 @@ int selfTest()
 
     // RANDOM KIT names the kit "RANDOM KIT", without a bank position or changed mark; the name
     // and the reference are saved, undo brings the preset back, and the arrows step on from it
+    // (the USER bank above holds a kit now, so this also makes the editor with a stored USER kit)
     if (!PluginProcessor::kSingle && !presets::kitBanks().empty())
     {
         PluginProcessor p;
@@ -430,6 +429,8 @@ int selfTest()
         check(a == b && a == c, "block size independence at " + juce::String(rate, 0) + " Hz");
     }
 
+    tools::unsetEnv(UserBank::kTestDataDirVariable);
+    tmp.deleteRecursively();
     std::printf(failures == 0 ? "self test passed\n" : "%d self test checks failed\n", failures);
     return failures == 0 ? 0 : 1;
 }
@@ -437,6 +438,7 @@ int selfTest()
 
 int main(int argc, char** argv)
 {
+    std::setvbuf(stdout, nullptr, _IONBF, 0); // every line reaches the log, even before a crash
     juce::ScopedJuceInitialiser_GUI gui;
     const juce::String arg = argc > 1 ? argv[1] : "ui.png";
     if (arg == "--selftest")

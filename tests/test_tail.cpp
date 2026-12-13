@@ -8,6 +8,7 @@
 #include "Tail.h"
 
 #include <cmath>
+#include <numbers>
 #include <random>
 #include <vector>
 
@@ -27,7 +28,7 @@ double eqSineRms(int freq, int gain, double f)
     const int settle = 20000, n = 40000;
     for (int i = 0; i < settle + n; ++i)
     {
-        const Acc x = Acc(std::lround(0.05 * 2147483648.0 * std::sin(2 * M_PI * f * i / kFs)));
+        const Acc x = Acc(std::lround(0.05 * 2147483648.0 * std::sin(2 * std::numbers::pi * f * i / kFs)));
         const double y = double(eq.process(x)) / 2147483648.0;
         if (i >= settle)
             sum += y * y;

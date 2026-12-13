@@ -26,7 +26,12 @@ public:
     void clear(int slot);
     void reload();
 
+    // "Lloyd Stellar/Syd Drums/User Bank.json" in the user's application data folder. Interface.settings
+    // sits next to it. Only for the test tools: when the environment variable kTestDataDirVariable
+    // holds an absolute path, the file is in that folder instead, so a test never touches the
+    // user's own files (HOME doesn't move the data folder on macOS or Windows).
     static juce::File file();
+    static constexpr const char* kTestDataDirVariable = "SYD_DRUMS_TEST_DATA_DIR";
     static juce::String cleanName(const juce::String& name);
 
 private:
