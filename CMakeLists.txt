@@ -95,6 +95,7 @@ if(SYD_BUILD_PLUGIN)
 
     set(SYD_PLUGIN_SOURCES
         src/plugin/EngineBridge.cpp
+        src/plugin/HitLevels.cpp
         src/plugin/Kit.cpp
         src/plugin/ParamSpec.cpp
         src/plugin/PluginEditor.cpp

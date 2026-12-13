@@ -141,6 +141,8 @@ PluginEditor::PluginEditor(PluginProcessor& p) : AudioProcessorEditor(p), proc_(
     host.loadKit = [this](int bank, int index) { loadBankKit(bank, index); };
     host.loadSound = [this](const Sound& s, int ch, int index) { loadSound(s, ch, index); };
     host.close = [this] { closeBrowser(); };
+    analyser_ = std::make_unique<ui::HitAnalyser>();
+    ctx_.analyser = analyser_.get();
     content_ = std::make_unique<Content>(ctx_, actions_, std::move(host));
     addAndMakeVisible(*content_);
     tooltip_ = std::make_unique<juce::TooltipWindow>(content_.get(), 600);
@@ -190,6 +192,8 @@ PluginEditor::~PluginEditor()
     }
     tooltip_.reset();
     content_.reset();
+    ctx_.analyser = nullptr;
+    analyser_.reset();
     setLookAndFeel(nullptr);
 }
 
@@ -307,6 +311,14 @@ void PluginEditor::timerCallback()
 
 void PluginEditor::snapshotDemo(bool hover, int browserEntry)
 {
+    // the level drawings of the page shown, rendered before the snapshot is taken
+    for (int pass = 0; pass < 2; ++pass)
+    {
+        for (auto& c : content_->channels)
+            if (c->isVisible())
+                c->refresh();
+        analyser_->waitUntilIdle(20000);
+    }
     if (browserEntry >= 0 && content_->browserShown)
         content_->browser.selectEntry(browserEntry);
     auto& s = content_->strip;

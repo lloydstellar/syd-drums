@@ -17,6 +17,7 @@
 namespace ui
 {
 class ParamControl;
+class HitAnalyser;
 
 // What the controls share: the processor, the editor (for the host context menu) and the last
 // touched parameter for the read-out.
@@ -48,6 +49,7 @@ public:
     int lastChannel = -1, lastTarget = -1;
 
     std::vector<ParamControl*> controls; // every live control, polled by the editor's timer
+    HitAnalyser* analyser = nullptr;     // renders hits for the level drawings (Drawings.h)
 
     PluginProcessor& proc;
     juce::AudioProcessorEditor& editor;

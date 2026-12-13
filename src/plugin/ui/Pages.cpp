@@ -1087,7 +1087,7 @@ void ChannelPage::resized()
     for (int i = 0; i < 4; ++i)
         find(int(row2[i])).setBounds(278 + juce::roundToInt(94.8f * float(i)), 196, 90, 93);
     segFor(int(P::ToneDecayType)).setBounds(278 + juce::roundToInt(94.8f * 4.0f), 196, 90, 93);
-    tone_.setBounds(278, 342, 563, 86);
+    tone_.setBounds(278, 304, 563, 124);
 
     // MIX (860..990)
     find(int(P::Mix)).setBounds(865, 156, 120, 124);
@@ -1101,8 +1101,8 @@ void ChannelPage::resized()
     find(int(P::NoiseDecLo)).setBounds(1104, 177, 90, 93);
     segFor(int(P::NoiseAtkMode)).setBounds(1206, 177, 216, 44);
     segFor(int(P::NoiseDecayType)).setBounds(1206, 227, 216, 44);
-    noise_.setBounds(1008, 342, 246, 86);
-    filterCurve_.setBounds(1268, 342, 154, 86);
+    noise_.setBounds(1008, 304, 222, 124);
+    filterCurve_.setBounds(1244, 304, 178, 124);
 
     // bottom row (y 442..762): CLICK, DIST, EQ, ECHO, OUTPUT at 1 : 1.25 : 1 : 1 : 1.25
     const float unit = 1180.0f / 5.5f;

@@ -4,279 +4,441 @@
 
 #include <cmath>
 #include <complex>
+#include <functional>
+#include <limits>
 
 namespace ui
 {
 namespace
 {
 using P = syd::Param;
-constexpr double kFs = 38085.9375, kF2 = kFs / 2.0;
+using HL = syd::HitLevels;
+constexpr double kFs = 38085.9375;
+constexpr float kFloorDb = -60.0f;
+constexpr int kSoftVelocity = 40; // Dec Lo has fully taken over (envelopes.md 3)
 
-double tau(int d) { return syd::host::noiseDecaySeconds(juce::jlimit(0, 50, d)); }
-
-// T60 of the tone body, type EXP, at full velocity (tone-common.md 5.3)
-double toneT60(int d)
+// the frame shared by the three drawings: top rule, caption at the top right, plot area, a strip
+// for the axis labels at the bottom
+struct Frame
 {
-    static const double pts[][2] = { { 0, 0.0076 }, { 10, 0.12 }, { 20, 0.47 }, { 25, 0.85 }, { 30, 1.49 },
-                                     { 35, 2.64 }, { 40, 4.75 }, { 45, 7.9 }, { 47, 11.9 }, { 50, 11.9 } };
-    d = juce::jlimit(0, 50, d);
-    for (size_t i = 1; i < std::size(pts); ++i)
-        if (d <= pts[i][0])
-        {
-            const double f = (d - pts[i - 1][0]) / (pts[i][0] - pts[i - 1][0]);
-            return std::exp(std::log(pts[i - 1][1]) + f * (std::log(pts[i][1]) - std::log(pts[i - 1][1])));
-        }
-    return 11.9;
-}
+    juce::Rectangle<float> plot, labels;
+};
 
-// weight of Decay against Dec Lo for a hit of velocity v (0..1), envelopes.md 3
-double weightDecay(double v, bool decLoOn)
+Frame drawFrame(juce::Graphics& g, juce::Rectangle<float> r, const juce::String& caption)
 {
-    if (!decLoOn)
-        return 1.0;
-    const double t = juce::jmax(0.0, v - 0.25) * 4.0 / 3.0;
-    return juce::jmin(1.0, t * t);
-}
-
-float chooseRange(float duration)
-{
-    static const float ranges[] = { 0.05f, 0.1f, 0.2f, 0.5f, 1.0f, 2.0f, 5.0f, 10.0f, 20.0f };
-    for (float r : ranges)
-        if (duration <= r * 1.02f)
-            return r;
-    return 20.0f;
-}
-} // namespace
-
-juce::String timeRangeText(float s)
-{
-    return s < 1.0f ? "0 TO " + juce::String(juce::roundToInt(s * 1000.0f)) + " MS" : "0 TO " + juce::String(juce::roundToInt(s)) + " S";
-}
-
-Drawing::Drawing(Context& ctx, int ch, std::vector<int> targets) : ctx_(ctx), ch_(ch), targets_(std::move(targets))
-{
-    setInterceptsMouseClicks(false, false);
-}
-
-void Drawing::refresh()
-{
-    std::vector<int> now;
-    for (int t : targets_)
-        now.push_back(v(t));
-    if (now != shown_)
-    {
-        shown_ = std::move(now);
-        repaint();
-    }
-}
-
-void Drawing::paint(juce::Graphics& g)
-{
-    auto r = getLocalBounds().toFloat();
-    g.setColour(colour::hairline);
+    const auto& t = theme::current();
+    g.setColour(t.hairline);
     g.fillRect(r.removeFromTop(1.0f));
-    float duration = 0.1f;
-    const auto cs = curves(duration);
-    const float range = chooseRange(duration);
-    g.setColour(colour::pale);
-    drawText(g, caption(range), r.withHeight(20.0f).withTrimmedTop(5.0f), label(12.0f), juce::Justification::topRight);
-    const auto plot = r.withTrimmedTop(8.0f).withTrimmedBottom(2.0f);
-    for (const auto& c : cs)
+    g.setColour(t.secondary);
+    drawText(g, caption, r.withHeight(19.0f).withTrimmedTop(4.0f), label(12.0f), juce::Justification::topRight);
+    Frame f;
+    f.labels = r.removeFromBottom(15.0f);
+    f.plot = r.withTrimmedTop(22.0f).withTrimmedBottom(2.0f);
+    return f;
+}
+
+juce::Colour gridColour() { return theme::current().ink.withAlpha(0.14f); }
+
+// a label under a vertical grid line, kept inside the drawing
+void axisLabel(juce::Graphics& g, const Frame& f, float x, const juce::String& text)
+{
+    const auto font = label(11.5f);
+    const float w = textWidth(font, text) + 2.0f;
+    const float left = juce::jlimit(f.labels.getX(), f.labels.getRight() - w, x - w * 0.5f);
+    drawText(g, text, { left, f.labels.getY() + 1.0f, w, f.labels.getHeight() - 1.0f }, font, juce::Justification::centred);
+}
+
+// the level grid of a level drawing: -20 and -40 dB, labelled at the right end
+void levelGrid(juce::Graphics& g, const Frame& f)
+{
+    for (const float db : { -20.0f, -40.0f })
     {
-        if (c.points.empty())
-            continue;
-        juce::Path p;
-        bool first = true;
-        for (const auto& pt : c.points)
-        {
-            const float x = plot.getX() + plot.getWidth() * juce::jmin(1.0f, pt.x / range);
-            const float y = plot.getBottom() - plot.getHeight() * juce::jlimit(0.0f, 1.0f, pt.y);
-            if (first)
-                p.startNewSubPath(x, y);
-            else
-                p.lineTo(x, y);
-            first = false;
-            if (pt.x > range)
-                break;
-        }
-        if (c.points.back().x < range)
-            p.lineTo(plot.getRight(), plot.getBottom() - plot.getHeight() * juce::jlimit(0.0f, 1.0f, c.points.back().y));
-        g.setColour(colour::white.withAlpha(c.alpha));
-        g.strokePath(p, juce::PathStrokeType(c.alpha < 1.0f ? 1.5f : 2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        const float y = f.plot.getY() + f.plot.getHeight() * db / kFloorDb;
+        g.setColour(gridColour());
+        g.fillRect(f.plot.getX(), std::round(y), f.plot.getWidth(), 1.0f);
+        g.setColour(theme::current().secondary);
+        drawText(g, juce::String(juce::roundToInt(db)) + " DB", { f.plot.getRight() - 40.0f, std::round(y) - 14.0f, 40.0f, 13.0f },
+                 label(11.5f), juce::Justification::bottomRight);
     }
+    g.setColour(gridColour());
+    g.fillRect(f.plot.getX(), f.plot.getBottom(), f.plot.getWidth(), 1.0f);
 }
 
-//==============================================================================
-ToneEnvelopeView::ToneEnvelopeView(Context& ctx, int ch)
-    : Drawing(ctx, ch, { int(P::ToneDecay), int(P::ToneDecayType), int(P::ToneDecLo), int(P::TonePunch), int(P::ToneWave) })
+float timeX(const juce::Rectangle<float>& plot, double seconds)
 {
+    const double u = std::log(juce::jmax(seconds, HL::kStart) / HL::kStart) / std::log(HL::kEnd / HL::kStart);
+    return plot.getX() + plot.getWidth() * float(juce::jlimit(0.0, 1.0, u));
 }
 
-juce::String ToneEnvelopeView::caption(float range) const
+float pointX(const juce::Rectangle<float>& plot, int k) { return plot.getX() + plot.getWidth() * (float(k) + 0.5f) / float(HL::kPoints); }
+
+float levelY(const juce::Rectangle<float>& plot, float db)
 {
-    return "TONE LEVEL " + kDot + " " + timeRangeText(range) + (v(int(P::ToneDecLo)) > 0 ? "   THIN LINE: SOFT HIT" : "");
+    return plot.getY() + plot.getHeight() * juce::jlimit(0.0f, 1.0f, db / kFloorDb);
 }
 
-std::vector<Drawing::Curve> ToneEnvelopeView::curves(float& duration) const
+// The curve through the points with a value, up to the last one above the floor. extendLeft:
+// from the left edge at the first value (the tone's first crest comes a quarter cycle in).
+juce::Path levelPath(const juce::Rectangle<float>& plot, const std::vector<float>& db, bool extendLeft)
 {
-    const int d = v(int(P::ToneDecay)), type = v(int(P::ToneDecayType)), decLo = v(int(P::ToneDecLo));
-    const int punch = v(int(P::TonePunch)), wave = v(int(P::ToneWave));
-    const bool cymbal = wave == 35 || wave == 36; // C1 and C2 have no punch part
-    const double pamt = cymbal ? 0.0 : (punch == 1 ? 0.2063 : punch == 2 ? 0.5 : punch == 3 ? 1.0 : 0.0);
-    const double tp = 0.002 + 0.198 * (std::pow(2.0, 0.08 * d) - 1.0) / 15.0;
-    const int lo = juce::jmax(0, decLo - 1);
-
-    auto make = [&](double vel, float alpha, double& len)
+    int last = -1;
+    for (int k = 0; k < int(db.size()); ++k)
+        if (!std::isnan(db[size_t(k)]) && db[size_t(k)] > kFloorDb)
+            last = k;
+    juce::Path p;
+    bool started = false;
+    for (int k = 0; k < int(db.size()); ++k)
     {
-        const double wD = weightDecay(vel, decLo > 0), wL = 1.0 - wD;
-        double t60 = 0, rate = 0;
-        if (type == 0)
-            len = t60 = wD * toneT60(d) + wL * toneT60(lo);
+        const float v = db[size_t(k)];
+        if (std::isnan(v))
+            continue;
+        const juce::Point<float> pt { pointX(plot, k), levelY(plot, std::isinf(v) ? kFloorDb : v) };
+        if (!started)
+        {
+            p.startNewSubPath(extendLeft ? juce::Point<float>(plot.getX(), pt.y) : pt);
+            if (extendLeft)
+                p.lineTo(pt);
+        }
+        else
+            p.lineTo(pt);
+        started = true;
+        if (k > last)
+            break; // the first point after the last one above the floor
+    }
+    return p;
+}
+
+// The level at a time, for the decay mark: the highest value within a few points, so an LFO
+// that dips to silence between its cycles is marked on its peaks.
+float levelAt(const std::vector<float>& db, double seconds)
+{
+    const double u = std::log(juce::jmax(seconds, HL::kStart) / HL::kStart) / std::log(HL::kEnd / HL::kStart);
+    const int k = juce::jlimit(0, HL::kPoints - 1, int(u * HL::kPoints));
+    float best = -std::numeric_limits<float>::infinity();
+    for (int j = juce::jmax(0, k - 3); j <= juce::jmin(HL::kPoints - 1, k + 3); ++j)
+        if (!std::isnan(db[size_t(j)]))
+            best = juce::jmax(best, db[size_t(j)]);
+    return best;
+}
+
+// The curve's y at x (the floor after its end), for keeping a mark's label off the line.
+float levelYAt(const juce::Rectangle<float>& plot, const std::vector<float>& db, float x)
+{
+    const float u = (x - plot.getX()) / plot.getWidth() * float(HL::kPoints) - 0.5f;
+    int left = -1, right = -1;
+    for (int k = 0; k < int(db.size()); ++k)
+    {
+        if (std::isnan(db[size_t(k)]))
+            continue;
+        if (float(k) <= u)
+            left = k;
         else
         {
-            rate = wD / tau(d) + wL / tau(lo);
-            len = 1.0 / rate;
+            right = k;
+            break;
         }
-        len = juce::jmax(len, tp);
-        Curve c;
-        c.alpha = alpha;
-        const int n = 240;
-        for (int i = 0; i <= n; ++i)
-        {
-            const double t = len * 1.05 * i / n;
-            const double body = type == 0 ? std::pow(10.0, -3.0 * t / t60) : juce::jmax(0.0, 1.0 - t * rate);
-            const double pun = pamt * juce::jmax(0.0, 1.0 - t / tp);
-            c.points.push_back({ float(t), float(vel * (body + 2.0 * pun * body) / (1.0 + 2.0 * pamt)) });
-        }
-        return c;
-    };
-    double len = 0;
-    std::vector<Curve> out { make(0.992, 1.0f, len) };
-    duration = float(len);
-    if (decLo > 0)
+    }
+    auto y = [&](int k) { return levelY(plot, std::isfinite(db[size_t(k)]) ? db[size_t(k)] : kFloorDb); };
+    if (left < 0)
+        return right < 0 ? plot.getBottom() : y(right);
+    if (right < 0)
+        return y(left);
+    const float f = (u - float(left)) / float(right - left);
+    return y(left) + f * (y(right) - y(left));
+}
+
+// A value marked on a curve: a 2 x 10 tick, and the text beside it on the first side where it
+// stays clear of the line (above right, above left, below right, below left).
+void drawMark(juce::Graphics& g, const juce::Rectangle<float>& plot, juce::Point<float> at, const juce::String& text,
+              const std::function<float(float)>& curveY, float alpha = 1.0f)
+{
+    g.setColour(theme::current().ink.withAlpha(alpha));
+    g.fillRect(juce::Rectangle<float>(2.0f, 10.0f).withCentre(at));
+    const auto font = label(12.0f, true);
+    const float w = textWidth(font, text) + 2.0f, h = 14.0f;
+    const juce::Point<float> offsets[] = { { 6.0f, -19.0f }, { -6.0f - w, -19.0f }, { 6.0f, 5.0f }, { -6.0f - w, 5.0f } };
+    juce::Rectangle<float> chosen;
+    for (const auto& o : offsets)
     {
-        double softLen = 0;
-        out.push_back(make(0.32, 0.6f, softLen));
-        duration = float(juce::jmax(len, softLen));
+        juce::Rectangle<float> r { at.x + o.x, at.y + o.y, w, h };
+        r.setX(juce::jlimit(plot.getX(), plot.getRight() - w, r.getX()));
+        r.setY(juce::jlimit(plot.getY(), plot.getBottom() - h, r.getY()));
+        if (chosen.isEmpty())
+            chosen = r;
+        bool clear = true;
+        for (float x = r.getX() - 2.0f; clear && x <= r.getRight() + 2.0f; x += 2.0f)
+        {
+            const float cy = curveY(x);
+            clear = cy > r.getBottom() + 3.0f || cy < r.getY() - 3.0f;
+        }
+        if (clear)
+        {
+            chosen = r;
+            break;
+        }
+    }
+    drawText(g, text, chosen, font);
+}
+
+// Levels in dB relative to `peak`. Points after `end` (the part went silent) are silent.
+std::vector<float> toDb(const std::vector<double>& v, const std::vector<bool>& filled, double end, double peak)
+{
+    std::vector<float> out(v.size(), std::numeric_limits<float>::quiet_NaN());
+    for (size_t k = 0; k < v.size(); ++k)
+    {
+        if (HL::time(int(k)) > end || peak <= 0.0)
+            out[k] = -std::numeric_limits<float>::infinity();
+        else if (filled[k])
+            out[k] = v[k] > 0.0 ? float(20.0 * std::log10(v[k] / peak)) : -std::numeric_limits<float>::infinity();
     }
     return out;
 }
 
-//==============================================================================
-NoiseEnvelopeView::NoiseEnvelopeView(Context& ctx, int ch)
-    : Drawing(ctx, ch,
-              { int(P::NoiseAtkMode), int(P::NoiseAttack), int(P::NoiseDecay), int(P::NoiseDecayType), int(P::NoiseDecLo) })
+// The tone's crests come one cycle apart; a noisy wave (cymbals, some FM) has crests of very
+// different heights close together. Each crest takes the largest one within 6 % of its time
+// either side, which smooths that jitter into the upper edge without moving the sparse crests
+// of a low drum.
+std::vector<double> crestTop(const std::vector<double>& v, const std::vector<bool>& filled)
 {
+    std::vector<double> out(v.size(), 0.0);
+    for (size_t k = 0; k < v.size(); ++k)
+    {
+        if (!filled[k])
+            continue;
+        const double lo = HL::time(int(k)) / 1.06, hi = HL::time(int(k)) * 1.06;
+        double m = v[k];
+        for (size_t j = k; j-- > 0 && HL::time(int(j)) >= lo;)
+            if (filled[j])
+                m = std::max(m, v[j]);
+        for (size_t j = k + 1; j < v.size() && HL::time(int(j)) <= hi; ++j)
+            if (filled[j])
+                m = std::max(m, v[j]);
+        out[k] = m;
+    }
+    return out;
+}
+} // namespace
+
+//==============================================================================
+HitAnalyser::HitAnalyser() : juce::Thread("Syd Drums levels") { startThread(juce::Thread::Priority::low); }
+
+HitAnalyser::~HitAnalyser()
+{
+    signalThreadShouldExit();
+    notify();
+    stopThread(4000);
 }
 
-juce::String NoiseEnvelopeView::caption(float range) const { return "NOISE LEVEL " + kDot + " " + timeRangeText(range); }
-
-std::vector<Drawing::Curve> NoiseEnvelopeView::curves(float& duration) const
+syd::ChannelParams HitAnalyser::levelSound(Context& ctx, int ch)
 {
-    const int mode = v(int(P::NoiseAtkMode)), a = v(int(P::NoiseAttack)), d = v(int(P::NoiseDecay));
-    const int type = v(int(P::NoiseDecayType)), decLo = v(int(P::NoiseDecLo));
-    const int lo = juce::jmax(0, decLo - 1);
-    const double wD = weightDecay(0.992, decLo > 0), wL = 1.0 - wD;
-    const double td = wD * tau(d) + wL * tau(lo); // crossfaded decay length
-    Curve c;
-    auto& pts = c.points;
+    syd::ChannelParams s;
+    for (int i = 0; i < syd::kNumStoredParams; ++i)
+        if (auto* p = ctx.param(ch, i))
+            s.v[size_t(i)] = Context::value(p);
+    const syd::ChannelParams init;
+    for (const P p : { P::Mix, P::NoiseFilterType, P::NoiseFilterFreq, P::NoiseFilterRes, P::NoiseFilterEnv, P::ClickLevel, P::ClickType,
+                       P::DistAmount, P::DistType, P::EqFreq, P::EqGain, P::EchoFeedback, P::EchoAmount, P::Level, P::Pan, P::MuteGroup })
+        s[p] = init[p];
+    s[P::Mix] = 20;        // both parts at full gain (noise.md 5.2)
+    s[P::EchoAmount] = 0;  // one hit, no repeats
+    s[P::EchoFeedback] = 0;
+    return s;
+}
 
-    if (mode == 0)
+std::shared_ptr<const HitAnalyser::Result> HitAnalyser::get(int ch, const syd::ChannelParams& sound)
+{
+    if (ch < 0 || ch >= 6)
+        return {};
+    const juce::ScopedLock sl(lock_);
+    if (!askedAny_[size_t(ch)] || asked_[size_t(ch)].v != sound.v)
     {
-        const double ta = syd::host::noiseAttackSeconds(a);
-        pts.push_back({ 0.0f, 0.0f });
-        pts.push_back({ float(ta), 1.0f });
-        double len = 0;
-        if (type == 0)
+        asked_[size_t(ch)] = sound;
+        askedAny_[size_t(ch)] = true;
+        if (results_[size_t(ch)] == nullptr || results_[size_t(ch)]->sound.v != sound.v)
         {
-            const double t36 = 1.015 * td;
-            len = t36 * 1.7;
-            for (int i = 1; i <= 200; ++i)
+            pendingCh_ = ch;
+            pendingSound_ = sound;
+            notify();
+        }
+    }
+    return results_[size_t(ch)];
+}
+
+bool HitAnalyser::waitUntilIdle(int timeoutMs)
+{
+    const auto end = juce::Time::getMillisecondCounter() + juce::uint32(timeoutMs);
+    for (;;)
+    {
+        {
+            const juce::ScopedLock sl(lock_);
+            if (pendingCh_ < 0 && !busy_.load())
+                return true;
+        }
+        if (juce::Time::getMillisecondCounter() > end)
+            return false;
+        juce::Thread::sleep(5);
+    }
+}
+
+std::shared_ptr<HitAnalyser::Result> HitAnalyser::analyse(const syd::ChannelParams& sound, const std::function<bool()>& abort)
+{
+    HL hard, soft;
+    if (!syd::renderHitLevels(sound, 127, hard, abort))
+        return {};
+    const bool toneSoft = sound[P::ToneDecLo] > 0, noiseSoft = sound[P::NoiseDecLo] > 0;
+    if ((toneSoft || noiseSoft) && !syd::renderHitLevels(sound, kSoftVelocity, soft, abort))
+        return {};
+    auto r = std::make_shared<Result>();
+    r->sound = sound;
+    double tonePeak = 0, noisePeak = 0;
+    for (size_t k = 0; k < hard.tone.size(); ++k)
+    {
+        tonePeak = std::max(tonePeak, hard.tone[k]);
+        noisePeak = std::max(noisePeak, hard.noise[k]);
+    }
+    r->tone = toDb(crestTop(hard.tone, hard.toneFilled), hard.toneFilled, hard.toneEnd, tonePeak);
+    r->noise = toDb(hard.noise, hard.noiseFilled, hard.noiseEnd, noisePeak);
+    if (toneSoft)
+        r->toneSoft = toDb(crestTop(soft.tone, soft.toneFilled), soft.toneFilled, soft.toneEnd, tonePeak);
+    if (noiseSoft)
+        r->noiseSoft = toDb(soft.noise, soft.noiseFilled, soft.noiseEnd, noisePeak);
+    return r;
+}
+
+void HitAnalyser::run()
+{
+    while (!threadShouldExit())
+    {
+        int ch = -1;
+        syd::ChannelParams sound;
+        {
+            const juce::ScopedLock sl(lock_);
+            if (pendingCh_ >= 0)
             {
-                const double t = len * i / 200.0;
-                pts.push_back({ float(ta + t), float(std::pow(10.0, -1.8 * t / t36)) });
+                ch = pendingCh_;
+                sound = pendingSound_;
+                pendingCh_ = -1;
+                busy_ = true;
             }
         }
-        else if (type == 1)
+        if (ch < 0)
         {
-            len = 1.0 / (wD / tau(d) + wL / tau(lo));
-            pts.push_back({ float(ta + len), 0.0f });
+            wait(-1);
+            continue;
         }
-        else
+        auto r = analyse(sound, [this] { return threadShouldExit(); });
         {
-            const double hold = td;
-            pts.push_back({ float(ta + hold), 1.0f });
-            for (int i = 1; i <= 20; ++i)
-            {
-                const double t = 0.006 * i / 20.0;
-                pts.push_back({ float(ta + hold + t), float(std::exp(-t / 0.00081)) });
-            }
-            len = hold + 0.006;
+            const juce::ScopedLock sl(lock_);
+            if (r != nullptr)
+                results_[size_t(ch)] = r;
+            busy_ = false;
         }
-        duration = float(ta + len);
-        return { c };
+        ++generation_;
     }
+}
 
-    // LFO1..3 and CLP1..9 (envelopes.md 8)
-    const double period = 1.0 / syd::host::lfoRateHz(a);
-    const bool clap = mode >= 4;
-    const double fast = 4.0 / kF2;
-    double rise = fast, fall = period;
-    if (mode == 2)
+//==============================================================================
+LevelView::LevelView(Context& ctx, int ch, bool noise) : ctx_(ctx), ch_(ch), noise_(noise) { setInterceptsMouseClicks(false, false); }
+
+void LevelView::refresh()
+{
+    if (ctx_.analyser == nullptr)
+        return;
+    auto r = ctx_.analyser->get(ch_, HitAnalyser::levelSound(ctx_, ch_));
+    const int decay = ctx_.value(ch_, int(noise_ ? P::NoiseDecay : P::ToneDecay));
+    // Mix 0 silences the tone and Mix 40 the noise (effects-and-output.md 1): that part is drawn
+    // greyed out, as an unused control is
+    const int mix = ctx_.value(ch_, int(P::Mix));
+    const bool silent = noise_ ? mix >= 40 : mix <= 0;
+    if (r != shown_ || decay != shownDecay_ || silent != shownSilent_)
     {
-        rise = period;
-        fall = 32.0 / kF2;
+        shown_ = r;
+        shownDecay_ = decay;
+        shownSilent_ = silent;
+        repaint();
     }
-    else if (mode == 3)
-        rise = fall = period * 0.5;
-    const double cyclesInDecay = juce::jmax(0.01, td / period);
-    std::vector<double> peaks;
-    if (type == 2)
-        peaks.assign(size_t(juce::jmin(2000.0, std::floor(cyclesInDecay) + 1.0)), 1.0);
-    else if (type == 1)
+}
+
+void LevelView::paint(juce::Graphics& g)
+{
+    const auto& t = theme::current();
+    const bool soft = shown_ != nullptr && !(noise_ ? shown_->noiseSoft : shown_->toneSoft).empty();
+    const auto f = drawFrame(g, getLocalBounds().toFloat(),
+                             juce::String(noise_ ? "NOISE LEVEL" : "TONE LEVEL") + (soft ? "   THIN LINE: SOFT HIT" : ""));
+
+    // time grid: 10 ms, 100 ms, 1 s, 10 s
+    static const std::pair<double, const char*> ticks[] = { { 0.01, "10 MS" }, { 0.1, "100 MS" }, { 1.0, "1 S" }, { 10.0, "10 S" } };
+    for (const auto& [s, text] : ticks)
     {
-        const double step = (clap ? 0.5 : 1.0) / cyclesInDecay;
-        const int count = clap ? int(std::floor(cyclesInDecay)) + 1 : int(std::ceil(1.0 / step));
-        for (int k = 0; k < juce::jmin(2000, count); ++k)
-            peaks.push_back(juce::jmax(0.0, 1.0 - k * step));
+        const float x = std::round(timeX(f.plot, s));
+        g.setColour(gridColour());
+        g.fillRect(x, f.plot.getY(), 1.0f, f.plot.getHeight());
+        g.setColour(t.secondary);
+        axisLabel(g, f, x, text);
     }
+    levelGrid(g, f);
+    if (shown_ == nullptr)
+        return;
+
+    const auto& main = noise_ ? shown_->noise : shown_->tone;
+    const float alpha = shownSilent_ ? 0.35f : 1.0f;
+    if (soft)
+    {
+        g.setColour(t.ink.withAlpha(0.6f * alpha));
+        g.strokePath(levelPath(f.plot, noise_ ? shown_->noiseSoft : shown_->toneSoft, !noise_),
+                     juce::PathStrokeType(1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    }
+    g.setColour(t.ink.withAlpha(alpha));
+    g.strokePath(levelPath(f.plot, main, !noise_), juce::PathStrokeType(2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+
+    // the decay time as the knob shows it, marked where the hard hit is at that time
+    const double decay = syd::host::noiseDecaySeconds(shownDecay_);
+    const float db = levelAt(main, decay);
+    const juce::Point<float> at { timeX(f.plot, decay), levelY(f.plot, std::isfinite(db) ? db : kFloorDb) };
+    drawMark(g, f.plot, at, juce::String(syd::host::formatTime(decay)).toUpperCase(),
+             [&](float x) { return levelYAt(f.plot, main, x); }, alpha);
+}
+
+//==============================================================================
+double filterResponseDb(int type, int freq, int res, double hz)
+{
+    // noise.md 4 and 5: the bilinear state-variable section, the FIR in front of it and the
+    // input gain G of each type, with the Mix gain n left out (it scales every type alike)
+    type = juce::jlimit(0, 6, type);
+    res = juce::jlimit(0, 20, res);
+    const double fc = juce::jmin(syd::host::filterCutoffHz(freq, type), kFs * 0.49);
+    const double g20 = res == 0 ? 32767.0 : 1638.0 * (20 - res);
+    const double R = (g20 * 29184.0 / 32768.0 + 3584.0) / 32768.0;
+    static const double lo[] = { 1812, 2560, 21539, 21539, 7215, 10240, 2560 };
+    static const double hi[] = { 5600, 6656, 13312, 13312, 21048, 26624, 6656 };
+    static const double scale[] = { 32767, 32113, 32767, 32767, 32113, 31457, 32767 };
+    static const double offset[] = { 0, 655, 0, 0, 0, 0, 0 };
+    const double qsq = (32767.0 - g20) * (32767.0 - g20) / 32768.0;
+    const double qw = (lo[type] + (32767.0 - qsq) * (hi[type] - lo[type]) / 32768.0) / 32768.0;
+    const double base = freq >= 50 ? 32767.0 : 655.0 * juce::jmax(0, freq);
+    const double c = juce::jlimit(0.0, 32767.0, base * scale[type] / 32768.0 + offset[type]) / 32768.0;
+    const double gw = std::tan(juce::MathConstants<double>::pi * fc / kFs);
+    const double d2 = 1.0 + 2.0 * R * gw + gw * gw;
+
+    using C = std::complex<double>;
+    const double w = 2.0 * juce::MathConstants<double>::pi * hz / kFs;
+    const C z1 = std::polar(1.0, -w), z2 = z1 * z1;
+    const C A = (1.0 + 2.0 * R * gw + gw * gw) + (2.0 * gw * gw - 2.0) * z1 + (1.0 - 2.0 * R * gw + gw * gw) * z2;
+    double m = 0;
+    if (type <= 1)
+        m = 4.0 * qw * std::abs(gw * gw * (1.0 + z1) * (1.0 + z1) / A);
+    else if (type <= 3)
+        m = 4.0 * R * qw * std::abs(gw * (1.0 - z2) / A);
+    else if (type <= 5)
+        m = d2 * qw * (1.0 - 0.9766 * (c / 4.0 + c * c / 4.0 + c * c * c / 2.0)) * std::abs((1.0 - z1) * (1.0 - z1) / A);
     else
-    {
-        const double n = clap ? 3.0 * cyclesInDecay : cyclesInDecay;
-        const double factor = std::pow(10.0, -1.8 / n);
-        const int count = clap ? int(std::floor(cyclesInDecay)) + 1 : int(std::ceil(std::log(0.001) / std::log(factor)));
-        double p = 1.0;
-        for (int k = 0; k < juce::jlimit(1, 2000, count); ++k, p *= factor)
-            peaks.push_back(p);
-    }
-    double t = 0;
-    pts.push_back({ 0.0f, 0.0f });
-    for (size_t k = 0; k < peaks.size(); ++k)
-    {
-        pts.push_back({ float(t + rise), float(peaks[k]) });
-        const bool last = k + 1 == peaks.size();
-        if (clap && last)
-        {
-            static const double tails[] = { 17.4, 28.9, 42.5, 58.3, 78.2, 101, 132, 172, 215 };
-            const double tc = tails[juce::jlimit(0, 8, mode - 4)] / 1000.0;
-            for (int i = 1; i <= 60; ++i)
-            {
-                const double x = 5.0 * tc * i / 60.0;
-                pts.push_back({ float(t + rise + x), float(peaks[k] * std::exp(-x / tc)) });
-            }
-            t += rise + 5.0 * tc;
-        }
-        else
-        {
-            t += rise + fall;
-            pts.push_back({ float(t), 0.0f });
-        }
-    }
-    duration = float(t);
-    return { c };
+        m = d2 * qw * (1.0 - c * (R - R * R)) * std::abs((1.0 + z1) * (1.0 + z1) * (1.0 - z1) * (1.0 - z1) / A);
+    if (type == 1 || type == 3 || type >= 5)
+        m *= m;
+    constexpr double ref = 4.0 * 5600.0 / 32768.0; // LP12 at Res 0, pass band
+    return 20.0 * std::log10(juce::jmax(1e-9, m / ref));
 }
 
-//==============================================================================
 FilterCurveView::FilterCurveView(Context& ctx, int ch) : ctx_(ctx), ch_(ch) { setInterceptsMouseClicks(false, false); }
 
 void FilterCurveView::refresh()
@@ -292,61 +454,53 @@ void FilterCurveView::refresh()
 
 void FilterCurveView::paint(juce::Graphics& g)
 {
+    const auto& t = theme::current();
     const int type = ctx_.value(ch_, int(P::NoiseFilterType));
     const int freq = ctx_.value(ch_, int(P::NoiseFilterFreq));
     const int res = ctx_.value(ch_, int(P::NoiseFilterRes));
-    const double fc = juce::jmin(syd::host::filterCutoffHz(freq, type), kFs * 0.49);
-    const double R = 1.0 / (2.0 * syd::host::filterQ(res));
-    const double gw = std::tan(juce::MathConstants<double>::pi * fc / kFs);
-
-    auto r = getLocalBounds().toFloat();
-    g.setColour(colour::hairline);
-    g.fillRect(r.removeFromTop(1.0f));
     static const char* const names[] = { "LP12", "LP24", "BP6", "BP12", "HP12", "HP24", "HPHC" };
-    g.setColour(colour::pale);
-    drawText(g, "FILTER " + kDot + " " + names[juce::jlimit(0, 6, type)], r.withHeight(20.0f).withTrimmedTop(5.0f), label(12.0f),
-             juce::Justification::topRight);
-    const auto plot = r.withTrimmedTop(8.0f).withTrimmedBottom(2.0f);
+    const auto f = drawFrame(g, getLocalBounds().toFloat(), "FILTER " + kDot + " " + names[juce::jlimit(0, 6, type)]);
 
-    using C = std::complex<double>;
-    auto response = [&](double f)
+    constexpr double fLo = 20.0, fHi = 20000.0, dbTop = 18.0, dbBottom = -42.0;
+    auto xOf = [&](double hz) { return f.plot.getX() + f.plot.getWidth() * float(std::log(hz / fLo) / std::log(fHi / fLo)); };
+    auto yOf = [&](double db) { return f.plot.getY() + f.plot.getHeight() * float((dbTop - juce::jlimit(dbBottom, dbTop, db)) / (dbTop - dbBottom)); };
+    static const std::pair<double, const char*> ticks[] = { { 100.0, "100" }, { 1000.0, "1K" }, { 10000.0, "10K" } };
+    for (const auto& [hz, text] : ticks)
     {
-        const double w = 2.0 * juce::MathConstants<double>::pi * f / kFs;
-        const C z1 = std::polar(1.0, -w), z2 = z1 * z1;
-        const C A = (1.0 + 2.0 * R * gw + gw * gw) + (2.0 * gw * gw - 2.0) * z1 + (1.0 - 2.0 * R * gw + gw * gw) * z2;
-        C h;
-        if (type <= 1)
-            h = gw * gw * (1.0 + z1) * (1.0 + z1) / A;
-        else if (type <= 3)
-            h = 2.0 * R * gw * (1.0 - z2) / A;
-        else
-            h = (1.0 - z1) * (1.0 - z1) / A;
-        double m = std::abs(h);
-        if (type == 1 || type == 3 || type >= 5)
-            m *= m;
-        if (type == 6)
-            m *= std::pow(std::abs((1.0 + z1) * 0.5), 4.0);
-        return 20.0 * std::log10(juce::jmax(1e-9, m));
-    };
-    constexpr double fLo = 20.0, fHi = 18000.0, dbTop = 18.0, dbBottom = -42.0;
+        const float x = std::round(xOf(hz));
+        g.setColour(gridColour());
+        g.fillRect(x, f.plot.getY(), 1.0f, f.plot.getHeight());
+        g.setColour(t.secondary);
+        axisLabel(g, f, x, text);
+    }
+    g.setColour(t.track); // 0 dB: LP12's pass band at Res 0
+    g.fillRect(f.plot.getX(), std::round(yOf(0.0)), f.plot.getWidth(), 1.0f);
+    g.setColour(gridColour());
+    g.fillRect(f.plot.getX(), std::round(yOf(-24.0)), f.plot.getWidth(), 1.0f);
+
+    // up to the engine's Nyquist frequency, 19 kHz
     juce::Path p;
     const int n = 200;
+    const double top = kFs * 0.4995;
     for (int i = 0; i <= n; ++i)
     {
-        const double f = fLo * std::pow(fHi / fLo, double(i) / n);
-        const double db = juce::jlimit(dbBottom, dbTop, response(f));
-        const float x = plot.getX() + plot.getWidth() * float(i) / float(n);
-        const float y = plot.getY() + plot.getHeight() * float((dbTop - db) / (dbTop - dbBottom));
+        const double hz = fLo * std::pow(top / fLo, double(i) / n);
+        const juce::Point<float> pt { xOf(hz), yOf(filterResponseDb(type, freq, res, hz)) };
         if (i == 0)
-            p.startNewSubPath(x, y);
+            p.startNewSubPath(pt);
         else
-            p.lineTo(x, y);
+            p.lineTo(pt);
     }
-    // 0 dB line
-    const float y0 = plot.getY() + plot.getHeight() * float(dbTop / (dbTop - dbBottom));
-    g.setColour(colour::track);
-    g.fillRect(juce::Rectangle<float>(plot.getX(), y0, plot.getWidth(), 1.0f));
-    g.setColour(colour::white);
+    g.setColour(t.ink);
     g.strokePath(p, juce::PathStrokeType(2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+
+    // the cutoff, as the FREQ knob shows it
+    const double fc = juce::jmin(syd::host::filterCutoffHz(freq, type), top);
+    auto curveY = [&](float x)
+    {
+        const double hz = fLo * std::pow(fHi / fLo, double((x - f.plot.getX()) / f.plot.getWidth()));
+        return hz > top ? f.plot.getBottom() : yOf(filterResponseDb(type, freq, res, hz));
+    };
+    drawMark(g, f.plot, { xOf(fc), yOf(filterResponseDb(type, freq, res, fc)) }, juce::String(syd::host::formatHz(fc)).toUpperCase(), curveY);
 }
 } // namespace ui

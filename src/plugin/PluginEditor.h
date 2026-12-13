@@ -86,6 +86,7 @@ private:
     ui::LookAndFeel lnf_;
     ui::Context ctx_;
     ui::Actions actions_;
+    std::unique_ptr<ui::HitAnalyser> analyser_; // before content_: the drawings use it
     std::unique_ptr<Content> content_;
     std::unique_ptr<juce::TooltipWindow> tooltip_;
     int page_ = 0;
