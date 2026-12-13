@@ -1,5 +1,7 @@
 #include "UserBank.h"
 
+#include <memory>
+
 UserBank::UserBank() { reload(); }
 
 juce::File UserBank::file()
@@ -45,17 +47,18 @@ int UserBank::firstInit() const
 
 void UserBank::reload()
 {
-    std::array<Kit, kSlots> kits {};
+    // on the heap: 100 kits are about 90 KB, too much for the stack of a host's thread
+    auto kits = std::make_unique<std::array<Kit, kSlots>>();
     const auto json = juce::JSON::parse(file());
     if (const auto* slots = json["slots"].getArray())
         for (int i = 0; i < juce::jmin(kSlots, slots->size()); ++i)
             if (auto k = Kit::fromVar((*slots)[i]))
             {
                 k->name = cleanName(k->name);
-                kits[size_t(i)] = *k;
+                (*kits)[size_t(i)] = *k;
             }
     const juce::ScopedLock sl(lock_);
-    kits_ = kits;
+    kits_ = *kits;
 }
 
 void UserBank::save()

@@ -28,8 +28,11 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <memory>
 #include <set>
 
+// Processors and USER banks live on the heap: a processor is about 200 KB (a bank about 90 KB),
+// and Windows gives the main thread a 1 MB stack, which a handful of them in one function overflowed.
 namespace
 {
 int failures = 0;
@@ -59,7 +62,8 @@ int getParam(PluginProcessor& p, const juce::String& id)
 // positions. Returns each output channel in turn.
 std::vector<float> renderLinear(int blockPattern, double rate, double seconds)
 {
-    PluginProcessor proc;
+    auto procOwner = std::make_unique<PluginProcessor>();
+    auto& proc = *procOwner;
     proc.enableAllBuses();
     const std::vector<int> patterns[] = { { 512 }, { 1, 37, 480, 4096, 100, 13 }, { 64 } };
     const auto& sizes = patterns[blockPattern];
@@ -111,7 +115,8 @@ int selfTest()
     std::printf("  engine functions the bridge still stands in for: %s\n",
                 missing.empty() ? "none" : juce::StringArray([&] { juce::StringArray a; for (auto& m : missing) a.add(m); return a; }()).joinIntoString(", ").toRawUTF8());
 
-    PluginProcessor proc;
+    auto procOwner = std::make_unique<PluginProcessor>();
+    auto& proc = *procOwner;
     const int expected = PluginProcessor::kSingle ? 37 : 215;
     check(proc.getParameters().size() == expected, "host parameter count " + juce::String(proc.getParameters().size()));
 
@@ -151,7 +156,8 @@ int selfTest()
     juce::MemoryBlock state;
     proc.getStateInformation(state);
     {
-        PluginProcessor other;
+        auto otherOwner = std::make_unique<PluginProcessor>();
+        auto& other = *otherOwner;
         other.setStateInformation(state.getData(), int(state.getSize()));
         bool same = getParam(other, pitchId) == 77 && getParam(other, filterId) == 4 && getParam(other, "echo_division") == 7
                     && other.setup(PluginProcessor::kVelocityCurve, 0) == 3 && other.setup(PluginProcessor::kChromatic, 0) == 1
@@ -179,7 +185,8 @@ int selfTest()
 
     // renaming: one undo step, cleaned and limited to 16 characters
     {
-        PluginProcessor p;
+        auto pOwner = std::make_unique<PluginProcessor>();
+        auto& p = *pOwner;
         p.undoable([&] { p.setChannelName(0, "Snare with a very long name"); });
         check(p.channelName(0) == "Snare with a ver" && p.canUndo(), "a rename is one undo step, cut to 16 characters");
         p.undoable([&] { p.setChannelName(0, p.channelName(0)); });
@@ -318,10 +325,10 @@ int selfTest()
             k.name = "NAMED";
             k.channelNames = { "Kick", "", "Hat cl", "TOM 1", "Tom 2", "Zap!" };
             k.channels[0][syd::Param::TonePitch] = 42;
-            UserBank bank;
-            bank.store(3, k);
-            UserBank again;
-            check(again.kit(3).channelNames == k.channelNames && again.kit(3).channels[0][syd::Param::TonePitch] == 42,
+            auto bank = std::make_unique<UserBank>();
+            bank->store(3, k);
+            auto again = std::make_unique<UserBank>();
+            check(again->kit(3).channelNames == k.channelNames && again->kit(3).channels[0][syd::Param::TonePitch] == 42,
                   "USER bank round trip keeps the channel names");
 
             // a bank file from before channel names
@@ -333,8 +340,8 @@ int selfTest()
             root->setProperty("version", 1);
             root->setProperty("slots", juce::Array<juce::var> { v });
             UserBank::file().replaceWithText(juce::JSON::toString(juce::var(root)));
-            UserBank older;
-            const auto o = older.kit(0);
+            auto older = std::make_unique<UserBank>();
+            const auto o = older->kit(0);
             check(o.name == "NAMED" && o.channels[0][syd::Param::TonePitch] == 42
                       && std::all_of(o.channelNames.begin(), o.channelNames.end(), [](const auto& n) { return n.isEmpty(); }),
                   "an older USER bank file loads with empty channel names");
@@ -344,7 +351,8 @@ int selfTest()
 
     // undo and redo of an edit, a randomizer step, audition
     {
-        PluginProcessor p;
+        auto pOwner = std::make_unique<PluginProcessor>();
+        auto& p = *pOwner;
         const auto decayId = PluginProcessor::kSingle ? juce::String("tone_decay") : juce::String("c1_tone_decay");
         const int before = getParam(p, decayId);
         p.beginEdit();
@@ -383,7 +391,8 @@ int selfTest()
     // (the USER bank above holds a kit now, so this also makes the editor with a stored USER kit)
     if (!PluginProcessor::kSingle && !presets::kitBanks().empty())
     {
-        PluginProcessor p;
+        auto pOwner = std::make_unique<PluginProcessor>();
+        auto& p = *pOwner;
         p.undoable([&]
         {
             p.loadKit(presets::kitBanks()[0].kits[3].kit);
@@ -397,7 +406,8 @@ int selfTest()
               "RANDOM KIT names the kit RANDOM KIT and keeps the preset it started from (" + p.kitName() + ")");
         juce::MemoryBlock state;
         p.getStateInformation(state);
-        PluginProcessor other;
+        auto otherOwner = std::make_unique<PluginProcessor>();
+        auto& other = *otherOwner;
         other.setStateInformation(state.getData(), int(state.getSize()));
         check(other.kitName() == PluginProcessor::kRandomKitName && other.presetRef() == ref, "the name RANDOM KIT is saved in the state");
         p.undo();
@@ -415,7 +425,8 @@ int selfTest()
     // latency per host rate
     for (double rate : { 44100.0, 48000.0, 88200.0, 96000.0, 192000.0 })
     {
-        PluginProcessor p;
+        auto pOwner = std::make_unique<PluginProcessor>();
+        auto& p = *pOwner;
         p.prepareToPlay(rate, 512);
         std::printf("  latency at %6.0f Hz: %d samples (%.3f ms)\n", rate, p.getLatencySamples(), 1000.0 * p.getLatencySamples() / rate);
     }
@@ -483,7 +494,8 @@ int main(int argc, char** argv)
             scale = a.getFloatValue();
     }
 
-    PluginProcessor proc;
+    auto procOwner = std::make_unique<PluginProcessor>();
+    auto& proc = *procOwner;
     proc.prepareToPlay(48000.0, 512);
     // a real kit, so the snapshot shows real values
     if (PluginProcessor::kSingle && !presets::channelPresets().empty())
