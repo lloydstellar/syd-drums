@@ -91,7 +91,7 @@ if ($Package) {
         $text = [IO.File]::ReadAllText((Join-Path $root $src)) -replace "`r?`n", "`r`n"
         [IO.File]::WriteAllText((Join-Path $dir $texts[$src]), $text, (New-Object Text.UTF8Encoding $false))
     }
-    if (Test-Path $manual) { Copy-Item $manual $dir }
+    if (Test-Path $manual) { Copy-Item $manual (Join-Path $dir "Syd Drums Manual.pdf") }
 
     $zip = Join-Path $dist "Syd-Drums-$version-Windows.zip"
     if (Test-Path $zip) { Remove-Item -Force $zip }

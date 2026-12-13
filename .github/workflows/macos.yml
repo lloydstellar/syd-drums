@@ -67,7 +67,7 @@ jobs:
           packaging/macos/make-pkg.sh build "$VERSION" "$DIR"
           cp packaging/INSTALL.txt THIRD-PARTY-NOTICES.txt "$DIR/"
           cp LICENSE "$DIR/LICENSE.txt"
-          if [ -f docs/manual/Syd-Drums-Manual.pdf ]; then cp docs/manual/Syd-Drums-Manual.pdf "$DIR/"; fi
+          if [ -f docs/manual/Syd-Drums-Manual.pdf ]; then cp docs/manual/Syd-Drums-Manual.pdf "$DIR/Syd Drums Manual.pdf"; fi
           echo "PKG=$DIR/Syd-Drums-$VERSION-macOS.pkg" >> "$GITHUB_ENV"
           cd dist
           zip -r -X "$GITHUB_WORKSPACE/Syd-Drums-$VERSION-macOS.zip" "Syd Drums $VERSION"

@@ -10,7 +10,7 @@ as two plug-ins built from the same code:
                     list (37 parameters) that fits on a controller
 
 Both come as a VST3 plug-in, an Audio Unit (macOS), an LV2 plug-in (Linux)
-and a standalone app. The full manual is in "Syd-Drums-Manual.pdf".
+and a standalone app. The full manual is in "Syd Drums Manual.pdf".
 
 Downloads: https://lloydstellar.nl/syd-drums.html
 Source code: https://github.com/lloydstellar/syd-drums

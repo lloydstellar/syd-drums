@@ -107,7 +107,7 @@ echo "$BINARIES" | while IFS= read -r f; do strip --strip-unneeded "$f"; done
 
 cp packaging/INSTALL.txt THIRD-PARTY-NOTICES.txt "$DIR/"
 cp LICENSE "$DIR/LICENSE.txt"
-[ -f "$MANUAL" ] && cp "$MANUAL" "$DIR/"
+[ -f "$MANUAL" ] && cp "$MANUAL" "$DIR/Syd Drums Manual.pdf"
 
 OUT="dist/Syd-Drums-$VERSION-Linux-x86_64.tar.gz"
 tar -C dist --sort=name --owner=0 --group=0 --numeric-owner -czf "$OUT" "$NAME"
