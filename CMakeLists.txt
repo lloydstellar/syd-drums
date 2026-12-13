@@ -160,6 +160,7 @@ if(SYD_BUILD_PLUGIN)
             SYD_SINGLE=${ARG_SINGLE}
             JUCE_WEB_BROWSER=0
             JUCE_VST3_CAN_REPLACE_VST2=0
+            JUCE_VST3_EMULATE_MIDI_CC_WITH_PARAMETERS=0  # exactly 215 (Single 37) host parameters, no MIDI CC stand-ins (decision 17)
             JUCE_DISPLAY_SPLASH_SCREEN=0)
         target_link_libraries(${target}
             PRIVATE
