@@ -14,14 +14,9 @@ namespace
 {
 using PP = PluginProcessor;
 
-// The browser's colours, in one place: the sheet's ground, ink (type and active fills), secondary
-// (labels and outlines) and hairline. Read from Theme's colour names, which follow the theme in use.
-struct Colours
-{
-    juce::Colour ground, ink, secondary, hairline;
-};
-
-Colours palette() { return { colour::red, colour::white, colour::pale, colour::hairline }; }
+// The browser's colours: the theme in use (decision 21). It uses the sheet's ground, ink (type
+// and active fills), secondary (labels and outlines) and hairline.
+const Palette& palette() { return theme::current(); }
 
 constexpr float kLeft = 28.0f, kLeftWidth = 204.0f; // the left column, as on the pages
 constexpr float kListX = 288.0f, kListRight = 1412.0f;
@@ -39,7 +34,7 @@ juce::String waveText(const syd::ChannelParams& p)
 }
 
 // A box with a 1 px outline and capitals inside; filled when on.
-void drawBox(juce::Graphics& g, juce::Rectangle<float> r, const juce::String& text, bool on, bool hover, const Colours& c)
+void drawBox(juce::Graphics& g, juce::Rectangle<float> r, const juce::String& text, bool on, bool hover, const Palette& c)
 {
     if (on)
     {
@@ -110,7 +105,7 @@ public:
         }
     }
 
-    void paintItem(juce::Graphics& g, int i, const Row& r, juce::Rectangle<float> area, const Colours& c)
+    void paintItem(juce::Graphics& g, int i, const Row& r, juce::Rectangle<float> area, const Palette& c)
     {
         const bool selected = i == b_.cursor_;
         const auto box = area.reduced(0.0f, 1.0f);

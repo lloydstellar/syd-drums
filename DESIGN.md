@@ -311,6 +311,9 @@ Two 14 px squares filled with the grounds of the two themes not in use, each wit
 ### Drawings
 Fixed axes, so a knob moves the curve and never rescales the plot. The tone and noise levels share a log time axis from 1 ms to 20 s (grid lines at 10 ms, 100 ms, 1 s, 10 s, labelled under the plot) and a level axis from 0 to -60 dB (grid lines at -20 and -40 dB, labelled at the right end). Both are measured from a hit rendered on an engine of their own (decision 21). The decay time is marked with a 2 x 10 px tick on the curve and the knob's value beside it in SemiBold 12 px. The filter curve has a log axis from 20 Hz to 20 kHz (grid at 100, 1K, 10K), +18 to -42 dB with 0 dB (LP12's pass band at Res 0) in Track, and the cutoff marked like the decay. Captions sit at the top right in secondary Label type.
 
+### Preset Browser
+A sheet over the page below the header (decision 22), on the theme's ground. KITS and SOUNDS as boxes at the top, the left column for jumping to a bank, group or role, the list on the right in Body and Label type with hairlines between sections. The selected row is filled with the ink and its text takes the ground; a hovered row gets a 1 px ink outline. LOAD is an outlined box that fills with the ink on hover. All colours come from `ui::theme::current()`.
+
 ### Popup Menu and Tooltip
 Menus: ink ground, 1 px ink-line border, 24 px rows in Body type, highlighted row in brand red, a 6 px dot for the ticked item, section headers in pale Tag-like type (13 px SemiBold, +0.08 em). Tooltips: deep red, 26 px high, white Barlow Medium 15 px, placed above the hovered control.
 

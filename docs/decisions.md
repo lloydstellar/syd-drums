@@ -159,7 +159,7 @@ Input for the Impeccable designs (decision 5) and for building the real interfac
 - **Reset**: double-click a control to return it to its default value. Ctrl-click (Cmd-click on macOS) does the same, as in many other plugins.
 - **Exact values**: click the value read-out to type a number.
 - **Lists and switches** (wave, filter type, click type, distortion type and other stepped choices): drag up/down or use the mouse wheel to step through them; a click opens the full list to pick from directly.
-- **Preset browser**: drag up/down on the preset name or use the mouse wheel to step through presets, previous/next arrows next to it, a click opens the bank list.
+- **Preset browser**: drag up/down on the preset name or use the mouse wheel to step through presets, previous/next arrows next to it, a click opens the browser (decision 22).
 - **Right-click menu** on every control: reset to default, MIDI learn, copy and paste the value, plus the host's own automation entries where the host offers them.
 - **Hover**: a tooltip with the parameter's name, value and unit.
 - **Audition**: clicking a channel's hit light plays that channel at a medium velocity, so sounds can be tried without a MIDI clip.
@@ -238,3 +238,11 @@ From Erik's first test in Ableton Live on Windows.
 - **Choosing**: two small squares at the right end of the header, above the page switch, show the two themes not in use. The choice is remembered per user in `Interface.settings` (next to the window size), shared by every instance and both plugins; open editors switch with it.
 - **Level drawings**: the tone and noise drawings rescaled their time axis to fit the decay, so turning a decay knob mainly changed the scale, and the tone curve was the same formula for every wave. They now use fixed axes (time 1 ms to 20 s on a log scale, level 0 to -60 dB) and are measured: a hit of the channel's sound at full velocity (and at velocity 40 when Dec Lo is on) is rendered on an engine of its own, on a background thread, and the tone output and the noise envelope are measured. The decay time is marked on the curve with the value the knob shows. The filter curve has a fixed frequency axis (20 Hz to 20 kHz) and the gain law of each type (noise.md 5.4), so resonance and type change its level as in the engine.
 - **Echo tempo on the channel page**: the ECHO block shows and edits the global Sync, Division and Tempo (decision 17) with the same controls as the KIT page, marked "TEMPO · ALL CHANNELS". Feedback and Amount stay per channel. Division is greyed while Sync is off, Tempo while it is on.
+
+## 22. Preset browser with preview (2026-12-13)
+
+- **One browser instead of the preset menus**: a click on the preset name opens it over the page, below the status strip and the header; Escape, CLOSE or another click on the name closes it. MENU keeps save, init, import, undo and the update check.
+- **KITS** lists FACTORY, TECHNO/ELECTRO and USER as plain sections with their groups as headings, each kit with its six channel names. **SOUNDS** lists the sound library: every distinct channel of the channel presets and the kits (1,591 sounds in `presets/sounds.json`), plus the channels of the USER bank's kits, filtered by role (KICK, SNARE, CLAP, HAT and so on). A sound loads into the channel chosen under LOAD INTO and keeps that channel's MIDI note, output, mute and solo. Syd Drums Single has only SOUNDS, and its arrows step through the whole library.
+- **Preview**: a click or the up/down keys play the kit or sound on an engine of its own, mixed into the main output; nothing is loaded and the kit, undo history, meters and hit lights stay as they are. A double-click, Enter or LOAD loads it as one undo step.
+- **RANDOM KIT** names the kit "RANDOM KIT" in the header (no bank position or changed dot); undo brings back the preset it came from.
+- TECHNO/ELECTRO's group "Kits" is now called "Clean".

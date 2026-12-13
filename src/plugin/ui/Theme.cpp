@@ -112,12 +112,12 @@ struct Faces
 
 namespace theme
 {
-namespace detail
+namespace
 {
 Palette live = makePalette(Id::red);
 }
 
-const Palette& current() { return detail::live; }
+const Palette& current() { return live; }
 Id currentId() { return currentTheme; }
 const Palette& palette(Id id) { return palettes()[size_t(juce::jlimit(0, kCount - 1, int(id)))]; }
 
@@ -126,7 +126,7 @@ void set(Id id)
     if (id == currentTheme)
         return;
     currentTheme = id;
-    detail::live = palette(id);
+    live = palette(id);
     for (auto* l : listeners())
         l->themeChanged();
 }

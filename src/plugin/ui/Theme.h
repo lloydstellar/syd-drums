@@ -64,32 +64,8 @@ struct Listener
 };
 void addListener(Listener* l);
 void removeListener(Listener* l);
-
-namespace detail
-{
-extern Palette live;
-}
 } // namespace theme
 
-// The names from before the themes, bound to the colours in use (red = ground, white = ink, pale
-// = secondary, deep = muted ground, ink = status strip, yellow = clip). New code reads
-// theme::current() instead.
-namespace colour
-{
-inline const juce::Colour& red = theme::detail::live.ground;
-inline const juce::Colour& deep = theme::detail::live.mutedGround;
-inline const juce::Colour& ink = theme::detail::live.strip;
-inline const juce::Colour& white = theme::detail::live.ink;
-inline const juce::Colour& pale = theme::detail::live.secondary;
-inline const juce::Colour& yellow = theme::detail::live.clip;
-inline const juce::Colour& inkLine = theme::detail::live.stripLine;
-inline const juce::Colour& inkRing = theme::detail::live.stripRing;
-inline const juce::Colour& inkMuted = theme::detail::live.stripMuted;
-inline const juce::Colour& inkSelected = theme::detail::live.stripSelected;
-inline const juce::Colour& mutedNumeral = theme::detail::live.mutedNumeral;
-inline const juce::Colour& hairline = theme::detail::live.hairline;
-inline const juce::Colour& track = theme::detail::live.track;
-} // namespace colour
 
 // Michroma at a CSS pixel size, with tracking in em.
 juce::Font display(float px, float tracking = 0.0f);

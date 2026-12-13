@@ -195,25 +195,46 @@ std::vector<float> toDb(const std::vector<double>& v, const std::vector<bool>& f
 }
 
 // The tone's crests come one cycle apart; a noisy wave (cymbals, some FM) has crests of very
-// different heights close together. Each crest takes the largest one within 6 % of its time
-// either side, which smooths that jitter into the upper edge without moving the sparse crests
-// of a low drum.
-std::vector<double> crestTop(const std::vector<double>& v, const std::vector<bool>& filled)
+// different heights close together. Two passes over the crests, each within 8 % of a crest's
+// time (at least 1 ms) either side, make that jitter into a calm line without moving the sparse crests of a low
+// drum: the largest crest first (the upper edge, no notches), then the mean of those in dB,
+// weighted towards the crest itself.
+std::vector<double> smoothCrests(const std::vector<double>& v, const std::vector<bool>& filled)
 {
-    std::vector<double> out(v.size(), 0.0);
-    for (size_t k = 0; k < v.size(); ++k)
+    constexpr double kSpan = 1.08, kMinHalf = 0.001;
+    auto window = [&](size_t k, auto&& fn)
     {
-        if (!filled[k])
-            continue;
-        const double lo = HL::time(int(k)) / 1.06, hi = HL::time(int(k)) * 1.06;
-        double m = v[k];
+        const double t = HL::time(int(k));
+        const double lo = std::min(t / kSpan, t - kMinHalf), hi = std::max(t * kSpan, t + kMinHalf);
         for (size_t j = k; j-- > 0 && HL::time(int(j)) >= lo;)
             if (filled[j])
-                m = std::max(m, v[j]);
+                fn(j, (t - HL::time(int(j))) / (t - lo));
         for (size_t j = k + 1; j < v.size() && HL::time(int(j)) <= hi; ++j)
             if (filled[j])
-                m = std::max(m, v[j]);
-        out[k] = m;
+                fn(j, (HL::time(int(j)) - t) / (hi - t));
+    };
+    std::vector<double> top(v.size(), 0.0), out(v.size(), 0.0);
+    for (size_t k = 0; k < v.size(); ++k)
+        if (filled[k])
+        {
+            double m = v[k];
+            window(k, [&](size_t j, double) { m = std::max(m, v[j]); });
+            top[k] = m;
+        }
+    for (size_t k = 0; k < v.size(); ++k)
+    {
+        if (!filled[k] || top[k] <= 0.0)
+            continue;
+        double sum = std::log(top[k]), weight = 1.0;
+        window(k, [&](size_t j, double d)
+        {
+            if (top[j] <= 0.0)
+                return;
+            const double w = 1.0 - std::abs(d); // triangle, 1 at the crest, 0 at the window's edge
+            sum += w * std::log(top[j]);
+            weight += w;
+        });
+        out[k] = std::exp(sum / weight);
     }
     return out;
 }
@@ -290,16 +311,17 @@ std::shared_ptr<HitAnalyser::Result> HitAnalyser::analyse(const syd::ChannelPara
         return {};
     auto r = std::make_shared<Result>();
     r->sound = sound;
+    const auto toneHard = smoothCrests(hard.tone, hard.toneFilled);
     double tonePeak = 0, noisePeak = 0;
-    for (size_t k = 0; k < hard.tone.size(); ++k)
+    for (size_t k = 0; k < toneHard.size(); ++k)
     {
-        tonePeak = std::max(tonePeak, hard.tone[k]);
+        tonePeak = std::max(tonePeak, toneHard[k]);
         noisePeak = std::max(noisePeak, hard.noise[k]);
     }
-    r->tone = toDb(crestTop(hard.tone, hard.toneFilled), hard.toneFilled, hard.toneEnd, tonePeak);
+    r->tone = toDb(toneHard, hard.toneFilled, hard.toneEnd, tonePeak);
     r->noise = toDb(hard.noise, hard.noiseFilled, hard.noiseEnd, noisePeak);
     if (toneSoft)
-        r->toneSoft = toDb(crestTop(soft.tone, soft.toneFilled), soft.toneFilled, soft.toneEnd, tonePeak);
+        r->toneSoft = toDb(smoothCrests(soft.tone, soft.toneFilled), soft.toneFilled, soft.toneEnd, tonePeak);
     if (noiseSoft)
         r->noiseSoft = toDb(soft.noise, soft.noiseFilled, soft.noiseEnd, noisePeak);
     return r;
