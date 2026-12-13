@@ -62,7 +62,7 @@ void Readout::refresh()
 void Readout::paint(juce::Graphics& g)
 {
     auto r = getLocalBounds().toFloat();
-    g.setColour(colour::pale);
+    g.setColour(theme::current().secondary);
     g.fillRect(r.removeFromTop(1.0f));
     auto* p = ctx_.lastTouched;
     r.removeFromTop(12.0f);
@@ -74,13 +74,13 @@ void Readout::paint(juce::Graphics& g)
         const int v = Context::value(p);
         value = uitext::fullValue(ctx_.lastTarget, v, p->getText(p->convertTo0to1(float(v)), 64));
     }
-    g.setColour(colour::pale);
+    g.setColour(theme::current().secondary);
     drawText(g, name, r.removeFromTop(15.0f), label(12.0f));
     r.removeFromTop(8.0f);
 
     // Michroma at 34 px as in the sketch, on one line: a unit at the end ("Hz", "ms", "dB)") is set
     // smaller on the same baseline, and the whole shrinks when it is still too wide
-    g.setColour(colour::white);
+    g.setColour(theme::current().ink);
     const float w = r.getWidth();
     juce::String main = value, unit;
     if (const int split = value.lastIndexOfChar(' '); split > 0)
@@ -112,8 +112,9 @@ void Readout::paint(juce::Graphics& g)
 //==============================================================================
 StatusStrip::StatusStrip(Context& ctx, Actions& actions) : ctx_(ctx), actions_(actions), master_(ctx, -1, syd::host::kMasterLevel, "MASTER")
 {
-    master_.colour = colour::white;
-    master_.prefixColour = colour::white;
+    master_.colour = &Palette::stripInk;
+    master_.prefixColour = &Palette::stripInk;
+    master_.hoverColour = &Palette::stripInk;
     master_.textFn = [](int v) { return dbText(v, 127); };
     addAndMakeVisible(master_);
 }
@@ -132,12 +133,13 @@ void StatusStrip::resized() { master_.setBounds(1240, 10, 86, 24); }
 
 void StatusStrip::paint(juce::Graphics& g)
 {
-    g.fillAll(colour::ink);
+    const auto& pal = theme::current();
+    g.fillAll(pal.strip);
     const double now = juce::Time::getMillisecondCounterHiRes();
 
     // menu, and the update notice when there is a newer version
     const bool overMenu = menuArea().contains(mouse_) && isMouseOver();
-    g.setColour(overMenu ? colour::white : colour::pale);
+    g.setColour(overMenu ? pal.stripInk : pal.stripSecondary);
     drawText(g, "MENU", menuArea().withTrimmedLeft(8.0f), label(14.0f, true, 0.08f));
     {
         const float x = menuArea().getX() + 8.0f + textWidth(label(14.0f, true, 0.08f), "MENU") + 8.0f;
@@ -152,9 +154,9 @@ void StatusStrip::paint(juce::Graphics& g)
         const auto f = label(12.0f, true, 0.08f);
         const auto text = "UPDATE " + v;
         auto r = updateArea().withWidth(textWidth(f, text) + 14.0f);
-        g.setColour(colour::white);
+        g.setColour(pal.stripInk);
         g.fillRect(r);
-        g.setColour(colour::ink);
+        g.setColour(pal.strip);
         drawText(g, text, r, f, juce::Justification::centred);
     }
 
@@ -164,21 +166,21 @@ void StatusStrip::paint(juce::Graphics& g)
         const auto c = cell(i);
         if (!PP::kSingle && page == i + 1)
         {
-            g.setColour(colour::inkSelected);
+            g.setColour(pal.stripSelected);
             g.fillRect(c);
         }
-        g.setColour(colour::inkLine);
+        g.setColour(pal.stripLine);
         g.fillRect(c.withWidth(1.0f));
         const bool lit = now < ctx_.hitFlashUntil[size_t(i)];
         const auto l = light(i);
         if (lit)
         {
-            g.setColour(colour::white);
+            g.setColour(pal.stripInk);
             g.fillEllipse(l);
         }
         else
         {
-            g.setColour(l.expanded(6.0f).contains(mouse_) && isMouseOver() ? colour::pale : colour::inkRing);
+            g.setColour(l.expanded(6.0f).contains(mouse_) && isMouseOver() ? pal.stripSecondary : pal.stripRing);
             g.drawEllipse(l.reduced(1.0f), 2.0f);
         }
         const bool muted = ctx_.muted(i);
@@ -188,51 +190,51 @@ void StatusStrip::paint(juce::Graphics& g)
             const auto f = label(14.0f);
             const auto tag = ctx_.tag(i);
             const juce::String t = juce::String(i + 1);
-            g.setColour(muted ? colour::inkMuted : colour::white);
+            g.setColour(muted ? pal.stripMuted : pal.stripInk);
             drawText(g, t, { x, 0.0f, 20.0f, 44.0f }, f);
             x += textWidth(f, t) + 8.0f;
             if (tag == "SOLO")
             {
                 const float tw = tagWidth(tag);
-                drawTag(g, { x, 14.0f, tw, 16.0f }, tag, colour::ink, true);
+                drawTag(g, { x, 14.0f, tw, 16.0f }, tag, pal.strip, true, &Palette::stripInk);
                 x += tw + 8.0f;
             }
             else if (tag.isNotEmpty())
             {
-                g.setColour(colour::inkMuted);
+                g.setColour(pal.stripMuted);
                 drawText(g, tag, { x, 0.0f, 60.0f, 44.0f }, f);
                 x += textWidth(f, tag) + 8.0f;
             }
         }
         const auto bar = juce::Rectangle<float>(x, 19.0f, c.getRight() - 14.0f - x, 6.0f);
-        g.setColour(colour::inkLine);
+        g.setColour(pal.stripLine);
         g.fillRect(bar);
-        g.setColour(colour::white);
+        g.setColour(pal.stripInk);
         g.fillRect(bar.withWidth(bar.getWidth() * meter_[size_t(i)]));
     }
 
     // master cell: level, clip, main meter
-    g.setColour(colour::inkLine);
+    g.setColour(pal.stripLine);
     g.fillRect(1220.0f, 0.0f, 1.0f, 44.0f);
     const bool clip = now < clipUntil_;
     const auto cr = clipArea();
     if (clip)
     {
-        g.setColour(colour::yellow);
+        g.setColour(pal.clip);
         g.fillRect(cr);
-        g.setColour(colour::ink);
+        g.setColour(pal.clipInk);
     }
     else
     {
-        g.setColour(colour::inkRing);
+        g.setColour(pal.stripRing);
         g.drawRect(cr, 1.0f);
-        g.setColour(colour::inkMuted);
+        g.setColour(pal.stripMuted);
     }
     drawText(g, "CLIP", cr, label(14.0f, true), juce::Justification::centred);
     const auto mbar = juce::Rectangle<float>(1376.0f, 19.0f, 44.0f, 6.0f);
-    g.setColour(colour::inkLine);
+    g.setColour(pal.stripLine);
     g.fillRect(mbar);
-    g.setColour(colour::white);
+    g.setColour(pal.stripInk);
     g.fillRect(mbar.withWidth(mbar.getWidth() * mainMeter_));
 }
 
@@ -390,6 +392,23 @@ juce::Rectangle<float> Header::navTab(int i) const
     return { x, float(getHeight()) - 35.0f, widths[i], 34.0f };
 }
 
+juce::Rectangle<float> Header::themeSquare(int i) const
+{
+    // 14 px squares, 8 px apart, right-aligned with the page switch, 12 px above it
+    const float top = float(getHeight()) - 35.0f - 12.0f - 14.0f;
+    return { 1412.0f - 14.0f - float(1 - i) * 22.0f, top, 14.0f, 14.0f };
+}
+
+theme::Id Header::themeOf(int i) const
+{
+    // the two themes not in use, in the order red, black, white
+    int k = 0;
+    for (int id = 0; id < theme::kCount; ++id)
+        if (theme::Id(id) != theme::currentId() && k++ == i)
+            return theme::Id(id);
+    return theme::Id::red;
+}
+
 juce::Rectangle<float> Header::navArea() const
 {
     if (PP::kSingle)
@@ -407,12 +426,12 @@ void Header::paint(juce::Graphics& g)
     const auto mouse = getMouseXYRelative().toFloat();
     const bool over = isMouseOver();
     const float cy = h - 18.0f;
-    g.setColour(colour::pale);
+    g.setColour(theme::current().secondary);
     drawText(g, pos, { 288.0f, cy - 10.0f, 400.0f, 20.0f }, label(14.0f));
     const auto pa = prevArea(), na = nameArea(), xa = nextArea();
     drawChevron(g, pa.withSizeKeepingCentre(14.0f, 14.0f).withY(cy - 7.0f), false,
-                over && pa.contains(mouse) ? colour::white : colour::white.withAlpha(0.85f));
-    g.setColour(colour::white);
+                over && pa.contains(mouse) ? theme::current().ink : theme::current().ink.withAlpha(0.85f));
+    g.setColour(theme::current().ink);
     g.setFont(display(nameSize(), 0.01f));
     const float nw = textWidth(display(nameSize(), 0.01f), name);
     g.drawText(name, juce::Rectangle<float>(na.getX(), cy - nameSize() * 0.75f, nw + 4.0f, nameSize() * 1.5f),
@@ -420,17 +439,28 @@ void Header::paint(juce::Graphics& g)
     if (actions_.presetChanged && actions_.presetChanged())
         g.fillEllipse(juce::Rectangle<float>(9.0f, 9.0f).withCentre({ na.getX() + nw + 18.0f, cy }));
     drawChevron(g, xa.withSizeKeepingCentre(14.0f, 14.0f).withY(cy - 7.0f), true,
-                over && xa.contains(mouse) ? colour::white : colour::white.withAlpha(0.85f));
+                over && xa.contains(mouse) ? theme::current().ink : theme::current().ink.withAlpha(0.85f));
     if (over && na.contains(mouse))
     {
-        g.setColour(colour::white.withAlpha(0.5f));
+        g.setColour(theme::current().ink.withAlpha(0.5f));
         g.fillRect(na.getX(), cy + nameSize() * 0.62f, nw, 1.0f);
+    }
+
+    for (int i = 0; i < 2; ++i)
+    {
+        const auto r = themeSquare(i);
+        g.setColour(theme::palette(themeOf(i)).ground);
+        g.fillRect(r);
+        g.setColour(theme::current().ink);
+        g.drawRect(r, 1.0f);
+        if (over && r.expanded(4.0f).contains(mouse))
+            g.drawRect(r.expanded(3.0f), 1.0f);
     }
 
     if (!PP::kSingle)
     {
         const int page = actions_.page();
-        g.setColour(colour::white);
+        g.setColour(theme::current().ink);
         g.drawRect(navArea(), 1.0f);
         for (int i = 0; i < 7; ++i)
         {
@@ -438,10 +468,10 @@ void Header::paint(juce::Graphics& g)
             const bool on = page == i;
             if (on)
             {
-                g.setColour(colour::white);
+                g.setColour(theme::current().ink);
                 g.fillRect(r);
             }
-            g.setColour(on ? colour::red : (over && r.contains(mouse) ? colour::white : colour::white.withAlpha(0.92f)));
+            g.setColour(on ? theme::current().ground : (over && r.contains(mouse) ? theme::current().ink : theme::current().ink.withAlpha(0.92f)));
             drawText(g, i == 0 ? juce::String("KIT") : juce::String(i), r, label(14.0f, true), juce::Justification::centred);
         }
     }
@@ -469,6 +499,13 @@ void Header::mouseDown(const juce::MouseEvent& e)
     if (e.mods.isPopupMenu())
         return;
     const auto p = e.position;
+    for (int i = 0; i < 2; ++i)
+        if (themeSquare(i).expanded(4.0f).contains(p))
+        {
+            if (actions_.selectTheme)
+                actions_.selectTheme(themeOf(i));
+            return;
+        }
     if (prevArea().contains(p))
         actions_.stepPreset(-1);
     else if (nextArea().contains(p))
@@ -530,6 +567,9 @@ void Header::mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDet
 juce::String Header::getTooltip()
 {
     const auto p = getMouseXYRelative().toFloat();
+    for (int i = 0; i < 2; ++i)
+        if (themeSquare(i).expanded(4.0f).contains(p))
+            return theme::name(themeOf(i));
     if (prevArea().contains(p))
         return "Previous preset";
     if (nextArea().contains(p))
@@ -634,17 +674,17 @@ void KitColumn::resized()
 void KitColumn::paint(juce::Graphics& g)
 {
     const bool muted = ctx_.muted(ch_);
-    g.fillAll(muted ? colour::deep : colour::red);
-    g.setColour(colour::hairline);
+    g.fillAll(muted ? theme::current().mutedGround : theme::current().ground);
+    g.setColour(theme::current().hairline);
     g.fillRect(0, 0, 1, getHeight());
     // a hit lights the top edge of the column, as long as the dot in the strip
     if (ctx_.hitLit(ch_))
     {
-        g.setColour(colour::white);
+        g.setColour(theme::current().ink);
         g.fillRect(0, 0, getWidth(), 6);
     }
     const auto numeral = juce::String(ch_ + 1);
-    drawNumeral(g, numeral, 12.0f, 98.0f, 92.0f, muted ? colour::mutedNumeral : colour::white);
+    drawNumeral(g, numeral, 12.0f, 98.0f, 92.0f, muted ? theme::current().mutedNumeral : theme::current().ink);
     const int wave = ctx_.value(ch_, int(P::ToneWave));
     const auto code = uitext::waveCode(wave), name = uitext::waveName(wave);
     const auto note = uitext::noteName(ctx_.proc.setup(PP::kMidiNote, ch_));
@@ -655,10 +695,10 @@ void KitColumn::paint(juce::Graphics& g)
     {
         // the head row of the sketch: the channel name, the note at the right; the wave moves
         // to two small pale lines beside the numeral, level with its top
-        g.setColour(colour::white);
+        g.setColour(theme::current().ink);
         drawText(g, channelName, nameArea(), label(20.0f, true, 0.08f));
         const float x0 = 12.0f + textWidth(display(92.0f, -0.02f), numeral) + 10.0f, x1 = float(getWidth()) - 14.0f;
-        g.setColour(colour::pale);
+        g.setColour(theme::current().secondary);
         drawText(g, code, { x0, 26.0f, x1 - x0, 16.0f }, display(12.0f), juce::Justification::centredRight);
         drawText(g, name, { x0, 43.0f, x1 - x0, 16.0f }, label(13.0f, false, 0.05f), juce::Justification::centredRight);
     }
@@ -668,16 +708,16 @@ void KitColumn::paint(juce::Graphics& g)
         // smaller in pale red
         const auto codeFont = display(14.0f);
         const float codeW = textWidth(codeFont, code) + 6.0f;
-        g.setColour(colour::pale);
+        g.setColour(theme::current().secondary);
         drawText(g, code, { 14.0f, 112.0f, codeW, 22.0f }, codeFont);
         drawText(g, name, { 14.0f + codeW, 111.0f, float(getWidth()) - 28.0f - noteW - 14.0f - codeW, 22.0f }, label(16.0f, true, 0.05f));
     }
     // the note in white with a clear gap before it
-    g.setColour(colour::white);
+    g.setColour(theme::current().ink);
     drawText(g, note, { float(getWidth()) - 14.0f - noteW, 110.0f, noteW, 22.0f }, noteFont, juce::Justification::centredRight);
     if (const auto tag = ctx_.tag(ch_); tag.isNotEmpty())
         drawTag(g, { float(solo_.getRight() + 6), 141.0f, juce::jmin(tagWidth(tag), float(group_.getX() - solo_.getRight() - 14)), 18.0f }, tag,
-                muted ? colour::deep : colour::red, tag != "SILENT");
+                muted ? theme::current().mutedGround : theme::current().ground, tag != "SILENT");
 }
 
 juce::Rectangle<float> KitColumn::nameArea() const
@@ -771,6 +811,7 @@ KitPage::KitPage(Context& ctx, Actions& actions)
     redo_.enabledFn = [&c = ctx] { return c.proc.canRedo(); };
     sync_.fontSize = 13.0f;
     tempo_.usedFn = [&c = ctx] { return c.value(-1, syd::host::kEchoSync) == 0; };
+    division_.usedFn = [&c = ctx] { return c.value(-1, syd::host::kEchoSync) != 0; };
     for (juce::Component* c : std::initializer_list<juce::Component*> { &save_, &random_, &undo_, &redo_, &sync_, &division_,
                                                                          &tempo_, &midiIn_, &readout_ })
         addAndMakeVisible(c);
@@ -802,11 +843,11 @@ void KitPage::resized()
 
 void KitPage::paint(juce::Graphics& g)
 {
-    g.setColour(colour::white);
+    g.setColour(theme::current().ink);
     g.fillRect(0, 0, getWidth(), 2);
-    g.setColour(colour::pale);
+    g.setColour(theme::current().secondary);
     drawText(g, "ECHO", { 28.0f, 110.0f, 44.0f, 18.0f }, label(14.0f));
-    g.setColour(colour::pale.withAlpha(0.6f));
+    g.setColour(theme::current().secondary.withAlpha(0.6f));
     drawText(g, kDot, { float(undo_.getRight()), 80.0f, 16.0f, 18.0f }, label(14.0f), juce::Justification::centred);
 }
 
@@ -845,7 +886,7 @@ void LabelledSegments::resized()
 
 void LabelledSegments::paint(juce::Graphics& g)
 {
-    g.setColour(colour::pale);
+    g.setColour(theme::current().secondary);
     if (labelOnTop)
         drawText(g, label, { 0.0f, 0.0f, float(getWidth()), labelSize + 3.0f }, ui::label(labelSize));
     else
@@ -855,7 +896,9 @@ void LabelledSegments::paint(juce::Graphics& g)
 //==============================================================================
 ChannelPage::ChannelPage(Context& ctx, Actions& actions, int ch)
     : ctx_(ctx), actions_(actions), ch_(ch), presets_("Browse sounds"), random_(PP::kSingle ? "Random sound" : "Random channel"),
-      copy_("Copy"), paste_("Paste"), undo_("Undo"), redo_("Redo"), readout_(ctx), wave_(ctx, ch), tone_(ctx, ch),
+      copy_("Copy"), paste_("Paste"), undo_("Undo"), redo_("Redo"), readout_(ctx), wave_(ctx, ch),
+      echoSync_(ctx, -1, syd::host::kEchoSync, "SYNC"), echoDivision_(ctx, -1, syd::host::kEchoDivision),
+      echoTempo_(ctx, -1, syd::host::kEchoTempo), tone_(ctx, ch),
       noise_(ctx, ch), filterCurve_(ctx, ch)
 {
     auto& proc = ctx.proc;
@@ -913,7 +956,7 @@ ChannelPage::ChannelPage(Context& ctx, Actions& actions, int ch)
     paste_.setTooltip("Paste a copied channel sound here, also from another kit or instance");
     for (auto* a : { &presets_, &random_, &copy_, &paste_, &undo_, &redo_ })
     {
-        a->colour = colour::white;
+        a->colour = &Palette::ink;
         addAndMakeVisible(*a);
     }
     addAndMakeVisible(readout_);
@@ -965,6 +1008,12 @@ ChannelPage::ChannelPage(Context& ctx, Actions& actions, int ch)
     knob(int(P::EqGain)).bipolar = true;
     knob(int(P::EchoFeedback));
     knob(int(P::EchoAmount));
+    echoSync_.fontSize = 14.0f;
+    echoDivision_.fontSize = echoTempo_.fontSize = 16.0f;
+    echoDivision_.usedFn = [&ctx] { return ctx.value(-1, syd::host::kEchoSync) != 0; };
+    echoTempo_.usedFn = [&ctx] { return ctx.value(-1, syd::host::kEchoSync) == 0; };
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &echoSync_, &echoDivision_, &echoTempo_ })
+        addAndMakeVisible(c);
     knob(int(P::Level));
     knob(int(P::Pan)).bipolar = true;
     segs_.push_back(std::make_unique<LabelledSegments>(ctx, ch, int(P::MuteGroup),
@@ -1076,8 +1125,12 @@ void ChannelPage::resized()
     find(int(P::DistAmount)).setBounds(x(1), 530, 100, kh);
     find(int(P::EqFreq)).setBounds(x(2), r1, 100, kh);
     find(int(P::EqGain)).setBounds(x(2), r2, 100, kh);
-    find(int(P::EchoFeedback)).setBounds(x(3), r1, 100, kh);
-    find(int(P::EchoAmount)).setBounds(x(3), r2, 100, kh);
+    // ECHO: Feedback and Amount side by side, the global tempo settings below
+    find(int(P::EchoFeedback)).setBounds(x(3), r1, 86, kh);
+    find(int(P::EchoAmount)).setBounds(x(3) + 92, r1, 86, kh);
+    echoSync_.setBounds(x(3), r2 + 26, echoSync_.preferredWidth(), 24);
+    echoDivision_.setBounds(echoSync_.getRight() + 8, r2 + 29, 48, 20);
+    echoTempo_.setBounds(echoDivision_.getRight() + 6, r2 + 29, 70, 20);
     find(int(P::Level)).setBounds(x(4), r1, 110, kh);
     find(int(P::Pan)).setBounds(x(4) + 120, r1, 100, kh);
     auto& group = segFor(int(P::MuteGroup));
@@ -1089,15 +1142,15 @@ void ChannelPage::resized()
 
 void ChannelPage::block(juce::Graphics& g, juce::Rectangle<float> r, const juce::String& title, const juce::String& note) const
 {
-    g.setColour(colour::hairline);
+    g.setColour(theme::current().hairline);
     g.fillRect(r.getRight() - 1.0f, r.getY(), 1.0f, r.getHeight());
     g.fillRect(r.getX(), r.getBottom() - 1.0f, r.getWidth(), 1.0f);
     const auto t = r.reduced(18.0f, 14.0f).withHeight(14.0f);
-    g.setColour(colour::white);
+    g.setColour(theme::current().ink);
     drawText(g, title, t, display(13.0f, 0.08f));
     if (note.isNotEmpty())
     {
-        g.setColour(colour::pale);
+        g.setColour(theme::current().secondary);
         drawText(g, note, t.withTrimmedLeft(80.0f), label(15.0f, true, 0.06f), juce::Justification::centredRight);
     }
 }
@@ -1105,10 +1158,10 @@ void ChannelPage::block(juce::Graphics& g, juce::Rectangle<float> r, const juce:
 void ChannelPage::paint(juce::Graphics& g)
 {
     const bool muted = ctx_.muted(ch_);
-    g.fillAll(muted ? colour::deep : colour::red);
-    g.setColour(colour::white);
+    g.fillAll(muted ? theme::current().mutedGround : theme::current().ground);
+    g.setColour(theme::current().ink);
     g.fillRect(0, 0, getWidth(), 2);
-    g.setColour(colour::hairline);
+    g.setColour(theme::current().hairline);
     g.fillRect(259, 2, 1, getHeight() - 2);
 
     // side: the channel name, or the wave when it has none
@@ -1117,15 +1170,15 @@ void ChannelPage::paint(juce::Graphics& g)
         name = waveNameOf(ctx_, ch_);
     if (ctx_.hitLit(ch_)) // a hit lights the top edge of the side column, as on the KIT page
     {
-        g.setColour(colour::white);
+        g.setColour(theme::current().ink);
         g.fillRect(0, 2, 259, 6);
     }
     if (!PP::kSingle)
     {
-        drawNumeral(g, juce::String(ch_ + 1), 24.0f, 124.0f, 120.0f, muted ? colour::mutedNumeral : colour::white);
+        drawNumeral(g, juce::String(ch_ + 1), 24.0f, 124.0f, 120.0f, muted ? theme::current().mutedNumeral : theme::current().ink);
         if (const auto tag = ctx_.tag(ch_); tag.isNotEmpty())
             drawTag(g, { float(solo_->getRight() + 6), float(solo_->getY() + 1), tagWidth(tag), 18.0f }, tag,
-                    muted ? colour::deep : colour::red, tag != "SILENT");
+                    muted ? theme::current().mutedGround : theme::current().ground, tag != "SILENT");
     }
     else
     {
@@ -1134,11 +1187,11 @@ void ChannelPage::paint(juce::Graphics& g)
         float px = 120.0f;
         while (px > 48.0f && textWidth(display(px, -0.02f), code) > 210.0f)
             px -= 4.0f;
-        drawNumeral(g, code, 24.0f, 124.0f, px, colour::white);
+        drawNumeral(g, code, 24.0f, 124.0f, px, theme::current().ink);
     }
-    g.setColour(colour::white);
+    g.setColour(theme::current().ink);
     drawText(g, name, nameArea(), label(24.0f, true, 0.08f));
-    g.setColour(colour::pale.withAlpha(0.6f));
+    g.setColour(theme::current().secondary.withAlpha(0.6f));
     drawText(g, kDot, { float(copy_.getRight()), float(copy_.getY()), 16.0f, 18.0f }, label(14.0f), juce::Justification::centred);
     drawText(g, kDot, { float(undo_.getRight()), float(undo_.getY()), 16.0f, 18.0f }, label(14.0f), juce::Justification::centred);
 
@@ -1146,10 +1199,10 @@ void ChannelPage::paint(juce::Graphics& g)
     block(g, { 260.0f, 2.0f, 600.0f, 440.0f }, "TONE", "BODY OF THE SOUND");
     {
         const juce::Rectangle<float> r { 860.0f, 2.0f, 130.0f, 440.0f };
-        g.setColour(colour::hairline);
+        g.setColour(theme::current().hairline);
         g.fillRect(r.getRight() - 1.0f, r.getY(), 1.0f, r.getHeight());
         g.fillRect(r.getX(), r.getBottom() - 1.0f, r.getWidth(), 1.0f);
-        g.setColour(colour::white);
+        g.setColour(theme::current().ink);
         drawText(g, "MIX", { r.getX(), 128.0f, r.getWidth(), 16.0f }, display(13.0f, 0.08f), juce::Justification::centred);
     }
     block(g, { 990.0f, 2.0f, 450.0f, 440.0f }, "NOISE", "SNARE WIRES, HATS, CLAPS");
@@ -1159,12 +1212,12 @@ void ChannelPage::paint(juce::Graphics& g)
     float x = 260.0f;
     for (int i = 0; i < 5; ++i)
     {
-        juce::String note;
-        if (i == 3)
-            note = shownEcho_;
-        block(g, { x, 442.0f, w[i] + (i == 4 ? 1.0f : 0.0f), 321.0f }, titles[i], note);
+        block(g, { x, 442.0f, w[i] + (i == 4 ? 1.0f : 0.0f), 321.0f }, titles[i], {});
         x += w[i];
     }
+    // the echo tempo is one setting for the whole kit (decision 17)
+    g.setColour(theme::current().secondary);
+    drawText(g, "TEMPO " + kDot + " ALL CHANNELS", { float(echoSync_.getX()), float(echoSync_.getY() - 26), 180.0f, 17.0f }, label(14.0f));
 }
 
 void ChannelPage::refresh()
@@ -1182,7 +1235,7 @@ void ChannelPage::refresh()
         if (learn_->text != t)
         {
             learn_->text = t;
-            learn_->colour = armed ? colour::white : colour::pale;
+            learn_->colour = armed ? &Palette::ink : &Palette::secondary;
             learn_->setBounds(learn_->getX(), learn_->getY(), learn_->preferredWidth() + 4, 18);
             learn_->repaint();
         }
@@ -1197,15 +1250,10 @@ void ChannelPage::refresh()
         shownLit_ = lit;
         repaint(0, 2, 259, 6); // only the hit light along the top of the side column
     }
-    const int sync = ctx_.value(-1, syd::host::kEchoSync);
-    auto* div = ctx_.param(-1, syd::host::kEchoDivision);
-    auto* tempo = ctx_.param(-1, syd::host::kEchoTempo);
-    const auto echo = sync != 0 ? "SYNC " + div->getCurrentValueAsText() : tempo->getCurrentValueAsText();
-    if (m != shownMuted_ || n != shownName_ || echo != shownEcho_)
+    if (m != shownMuted_ || n != shownName_)
     {
         shownMuted_ = m;
         shownName_ = n;
-        shownEcho_ = echo;
         repaint();
     }
 }
@@ -1236,7 +1284,7 @@ LinkText::LinkText() { setMouseCursor(juce::MouseCursor::PointingHandCursor); }
 
 void LinkText::paint(juce::Graphics& g)
 {
-    g.setColour(isMouseOver() ? colour::white : colour::pale);
+    g.setColour(isMouseOver() ? theme::current().ink : theme::current().secondary);
     drawText(g, "lloydstellar.nl", getLocalBounds().toFloat(), label(14.0f, false, 0.08f), juce::Justification::centredRight);
 }
 

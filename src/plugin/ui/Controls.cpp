@@ -86,7 +86,7 @@ juce::String Context::tag(int ch) const
     return muted(ch) ? "SILENT" : juce::String();
 }
 
-juce::Colour Context::ground(int ch) const { return muted(ch) ? colour::deep : colour::red; }
+juce::Colour Context::ground(int ch) const { return muted(ch) ? theme::current().mutedGround : theme::current().ground; }
 
 void Context::touched(juce::RangedAudioParameter* p, int ch, int target)
 {
@@ -437,17 +437,18 @@ juce::Rectangle<int> Knob::valueArea() const
 
 float tagWidth(const juce::String& text) { return std::ceil(textWidth(ui::label(11.5f, true, 0.08f), text)) + 12.0f; }
 
-void drawTag(juce::Graphics& g, juce::Rectangle<float> r, const juce::String& text, juce::Colour ground, bool filled)
+void drawTag(juce::Graphics& g, juce::Rectangle<float> r, const juce::String& text, juce::Colour ground, bool filled,
+             juce::Colour Palette::*fill, juce::Colour Palette::*outline)
 {
     if (filled)
     {
-        g.setColour(colour::white);
+        g.setColour(theme::current().*fill);
         g.fillRect(r);
         g.setColour(ground);
     }
     else
     {
-        g.setColour(colour::pale);
+        g.setColour(theme::current().*outline);
         g.drawRect(r, 1.0f);
     }
     drawText(g, text, r, ui::label(11.5f, true, 0.08f), juce::Justification::centred);
@@ -469,7 +470,7 @@ void Knob::paint(juce::Graphics& g)
     juce::Path trackPath;
     trackPath.addCentredArc(c.x, c.y, r, r, 0.0f, start, start + sweep, true);
     const juce::PathStrokeType stroke(t, juce::PathStrokeType::curved, juce::PathStrokeType::butt);
-    g.setColour(ink(colour::track));
+    g.setColour(ink(theme::current().track));
     g.strokePath(trackPath, stroke);
 
     const float from = bipolar ? 0.0f : start;
@@ -478,19 +479,19 @@ void Knob::paint(juce::Graphics& g)
     {
         juce::Path valuePath;
         valuePath.addCentredArc(c.x, c.y, r, r, 0.0f, juce::jmin(from, to), juce::jmax(from, to), true);
-        g.setColour(ink(colour::white));
+        g.setColour(ink(theme::current().ink));
         g.strokePath(valuePath, stroke);
     }
     else if (bipolar)
     {
-        g.setColour(ink(colour::white));
+        g.setColour(ink(theme::current().ink));
         g.fillRect(juce::Rectangle<float>(2.0f, t).withCentre({ c.x, c.y - r }));
     }
 
     const float y = d + float(kLabelGap);
-    g.setColour(ink(hover_ ? colour::white : colour::pale));
+    g.setColour(ink(hover_ ? theme::current().ink : theme::current().secondary));
     drawText(g, currentLabel(), { 0.0f, y, w, labelSize + 3.0f }, ui::label(labelSize), juce::Justification::centred);
-    g.setColour(ink(colour::white));
+    g.setColour(ink(theme::current().ink));
     const auto text = valueText();
     const juce::Rectangle<float> va { 0.0f, y + labelSize + 5.0f, w, valueSize + 4.0f };
     juce::String main = text, unit;
@@ -567,7 +568,7 @@ void Segments::paint(juce::Graphics& g)
 {
     const int v = value();
     const auto f = ui::label(fontSize, true, 0.045f);
-    g.setColour(ink(colour::pale));
+    g.setColour(ink(theme::current().secondary));
     g.drawRect(juce::Rectangle<float>(0, 0, float(preferredWidth()), float(getHeight())), 1.0f);
     for (int i = 0; i < int(segs_.size()); ++i)
     {
@@ -576,11 +577,11 @@ void Segments::paint(juce::Graphics& g)
         const auto r = segBounds(i);
         if (on)
         {
-            g.setColour(ink(colour::white));
+            g.setColour(ink(theme::current().ink));
             g.fillRect(r);
         }
         const auto text = on && s.first != s.last ? uitext::shortValue(target_, v, {}) : s.text;
-        g.setColour(on ? ground() : ink(colour::white));
+        g.setColour(on ? ground() : ink(theme::current().ink));
         drawText(g, text, r, f, juce::Justification::centred);
     }
 }
@@ -628,15 +629,15 @@ void ToggleBox::paint(juce::Graphics& g)
     auto r = getLocalBounds().toFloat();
     if (on)
     {
-        g.setColour(colour::white);
+        g.setColour(theme::current().ink);
         g.fillRect(r);
     }
     else
     {
-        g.setColour(hover_ ? colour::white : colour::pale);
+        g.setColour(hover_ ? theme::current().ink : theme::current().secondary);
         g.drawRect(r, 1.0f);
     }
-    g.setColour(on ? ground() : colour::white);
+    g.setColour(on ? ground() : theme::current().ink);
     drawText(g, text, r, ui::label(fontSize, true), juce::Justification::centred);
 }
 
@@ -653,18 +654,18 @@ void WaveSelector::paint(juce::Graphics& g)
 {
     const int v = value();
     auto r = getLocalBounds().toFloat();
-    g.setColour(colour::white);
+    g.setColour(theme::current().ink);
     g.drawRect(r, 1.0f);
     r = r.reduced(13.0f, 0.0f);
     const auto code = uitext::waveCode(v);
     const auto codeFont = display(22.0f);
     const float cw = juce::jmax(46.0f, textWidth(codeFont, code) + 12.0f);
-    g.setColour(colour::white);
+    g.setColour(theme::current().ink);
     drawText(g, code, r.removeFromLeft(cw).translated(0, 1.0f), codeFont);
     const auto pos = "WAVE " + juce::String(v + 1) + " / " + juce::String(maxValue() + 1);
-    g.setColour(hover_ ? colour::white : colour::pale);
+    g.setColour(hover_ ? theme::current().ink : theme::current().secondary);
     drawText(g, pos, r.removeFromRight(90.0f).translated(0, 2.0f), ui::label(12.0f), juce::Justification::centredRight);
-    g.setColour(colour::white);
+    g.setColour(theme::current().ink);
     drawText(g, uitext::waveName(v), r.translated(0, 1.0f), ui::label(18.0f, true, 0.06f));
 }
 
@@ -698,7 +699,7 @@ void ValueText::paint(juce::Graphics& g)
     const auto v = valueText();
     if (prefix.isEmpty())
     {
-        g.setColour(ink(hover_ ? colour::white : colour));
+        g.setColour(ink(theme::current().*(hover_ ? hoverColour : colour)));
         drawText(g, v, r, f, just);
         return;
     }
@@ -709,9 +710,9 @@ void ValueText::paint(juce::Graphics& g)
         x = r.getRight() - pw - vw;
     else if (just.testFlags(juce::Justification::horizontallyCentred))
         x = r.getCentreX() - (pw + vw) * 0.5f;
-    g.setColour(ink(hover_ ? colour::white : prefixColour));
+    g.setColour(ink(theme::current().*(hover_ ? hoverColour : prefixColour)));
     drawText(g, prefix, { x, r.getY(), pw, r.getHeight() }, f);
-    g.setColour(ink(colour));
+    g.setColour(ink(theme::current().*colour));
     drawText(g, v, { x + pw, r.getY(), juce::jmax(vw, r.getRight() - x - pw), r.getHeight() }, f);
 }
 
@@ -721,9 +722,9 @@ LevelBar::LevelBar(Context& ctx, int ch) : ParamControl(ctx, ch, int(P::Level)) 
 void LevelBar::paint(juce::Graphics& g)
 {
     auto r = getLocalBounds().toFloat().withSizeKeepingCentre(float(getWidth()), 6.0f);
-    g.setColour(colour::white.withAlpha(hover_ ? 0.35f : 0.25f));
+    g.setColour(theme::current().ink.withAlpha(hover_ ? 0.35f : 0.25f));
     g.fillRect(r);
-    g.setColour(colour::white);
+    g.setColour(theme::current().ink);
     g.fillRect(r.withWidth(r.getWidth() * float(value()) / float(juce::jmax(1, maxValue()))));
 }
 
@@ -738,7 +739,7 @@ int ActionText::preferredWidth() const { return int(std::ceil(textWidth(ui::labe
 void ActionText::paint(juce::Graphics& g)
 {
     const bool enabled = enabledFn ? enabledFn() : true;
-    auto c = isMouseOver() && enabled ? colour::white : colour;
+    auto c = isMouseOver() && enabled ? theme::current().ink : theme::current().*colour;
     if (!enabled)
         c = c.withMultipliedAlpha(0.45f);
     g.setColour(c);
@@ -788,9 +789,9 @@ void SetupRow::refresh()
 void SetupRow::paint(juce::Graphics& g)
 {
     auto r = getLocalBounds().toFloat();
-    g.setColour(isMouseOver() ? colour::white : colour::pale);
+    g.setColour(isMouseOver() ? theme::current().ink : theme::current().secondary);
     drawText(g, label, r, ui::label(14.0f));
-    g.setColour(colour::white);
+    g.setColour(theme::current().ink);
     drawText(g, text(get()), r.withTrimmedLeft(r.getWidth() * 0.45f), ui::label(14.0f), juce::Justification::centredRight);
 }
 

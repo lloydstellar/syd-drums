@@ -32,7 +32,7 @@ public:
     static int value(const juce::RangedAudioParameter* p);
 
     bool muted(int ch) const;            // Mute on, or another channel soloed
-    juce::Colour ground(int ch) const;   // red, or deep red for a muted channel
+    juce::Colour ground(int ch) const;   // the theme's ground, or its muted ground for a muted channel
 
     void touched(juce::RangedAudioParameter* p, int ch, int target);
 
@@ -144,7 +144,7 @@ private:
     std::unique_ptr<juce::TextEditor> entry_;
 };
 
-// A thin white arc on red (decision 18), label below, value under it.
+// A thin arc in the ink on the ground (decision 18), label below, value under it.
 class Knob : public ParamControl
 {
 public:
@@ -198,7 +198,7 @@ private:
     int listSeg_ = -1;
 };
 
-// A small box that is on (white) or off (outline): Mute, Solo, Sync, Mute Group.
+// A small box that is on (ink fill) or off (outline): Mute, Solo, Sync, Mute Group.
 class ToggleBox : public ParamControl
 {
 public:
@@ -232,7 +232,10 @@ public:
     void paint(juce::Graphics&) override;
     juce::String prefix;
     float fontSize = 14.0f;
-    juce::Colour colour = colour::white, prefixColour = colour::pale;
+    // theme colours (members of Palette), so the text follows a theme switch
+    juce::Colour Palette::*colour = &Palette::ink;
+    juce::Colour Palette::*prefixColour = &Palette::secondary;
+    juce::Colour Palette::*hoverColour = &Palette::ink;
     juce::Justification just = juce::Justification::centredLeft;
     bool semiBold = false;
     std::function<juce::String(int)> textFn;
@@ -251,11 +254,13 @@ protected:
     juce::Rectangle<int> valueArea() const override { return {}; } // the level number next to it takes typing
 };
 
-// A small tag in the sketch's style: filled white (MUTED, SOLO) or outlined (SILENT).
+// A small tag in the sketch's style: filled with the ink (MUTED, SOLO) or outlined (SILENT). The
+// text of a filled tag takes the ground colour; fill and outline default to the sheet's.
 float tagWidth(const juce::String& text);
-void drawTag(juce::Graphics& g, juce::Rectangle<float> r, const juce::String& text, juce::Colour ground, bool filled);
+void drawTag(juce::Graphics& g, juce::Rectangle<float> r, const juce::String& text, juce::Colour ground, bool filled,
+             juce::Colour Palette::*fill = &Palette::ink, juce::Colour Palette::*outline = &Palette::secondary);
 
-// A text button in the sketch's style: capitals in pale red, white on hover.
+// A text button in the sketch's style: capitals in the secondary colour, the ink on hover.
 class ActionText : public juce::Component, public juce::SettableTooltipClient
 {
 public:
@@ -270,7 +275,7 @@ public:
     std::function<bool()> enabledFn;
     float fontSize = 14.0f;
     bool semiBold = false;
-    juce::Colour colour = colour::pale;
+    juce::Colour Palette::*colour = &Palette::secondary; // a theme colour
     juce::Justification just = juce::Justification::centredLeft;
     int preferredWidth() const;
 

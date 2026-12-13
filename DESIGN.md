@@ -176,7 +176,7 @@ State is shown by changing the ground, never by adding effects. A muted channel 
 
 ## Colors
 
-A two-colour print palette, red and white, with a near-black strip for live signal and one warning colour.
+A two-colour print palette, red and white, with a near-black strip for live signal and one warning colour. The names below are the red theme, the default; the black and white themes (decision 21) fill the same roles with other values, see Themes.
 
 ### Primary
 - **Brand Red** (#B9031A): the ground of the whole window, measured from the logo (decision 9). Also the text colour inside every white fill, and the highlight of a popup menu row.
@@ -206,6 +206,29 @@ A two-colour print palette, red and white, with a near-black strip for live sign
 **The Yellow Means Clipping Rule.** Clip Yellow is used for the clip lamp and for nothing else, so it can never be mistaken for decoration.
 
 **The Inverted Active Rule.** Every on state (toggle, segment, page tab, update badge) is a solid white fill with the ground colour as text. On a muted column that text is deep red, so the fill takes the column's ground.
+
+### Themes
+
+Three themes, chosen with the two squares at the right end of the header (they show the two themes not in use; tooltip "Red theme", "Black theme", "White theme") and remembered per user in `Interface.settings`. In code each theme is a `ui::Palette` (`Theme.h`); `ui::theme::current()` returns the one in use, and every paint reads its colours from it, so a switch repaints every open editor. Each theme maps the same roles:
+
+| Role | Red (default) | Black | White |
+|---|---|---|---|
+| ground | #B9031A | #0B0B0C | #FFFFFF |
+| ink (type, arcs, active fills, rules) | #FFFFFF | #FFFFFF | #111111 |
+| secondary (labels, inactive outlines) | #F6C7CD | #B8B8BE | #5C5C63 |
+| muted ground (muted column) | #8E0214 | #26262A | #E3E3E6 |
+| muted numeral | #D98A94 | #808088 | #76767E |
+| hairline / track | ink at 35 % / 22 % | same | same |
+| strip | #140A0B | #202024 | #141414 |
+| strip line / ring / muted / selected | #3A2023 / #6E3238 / #8A5A5F / #2A1416 | #3A3A40 / #5C5C64 / #8C8C94 / #303036 | #38383C / #64646A / #8C8C94 / #2C2C2E |
+| strip ink / strip secondary | #FFFFFF / #F6C7CD | #FFFFFF / #B8B8BE | #FFFFFF / #C4C4C9 |
+| menu, alert | strip colours, highlight #B9031A | strip colours, highlight #45454C | strip colours, highlight #3A3A3E |
+| tooltip | #8E0214, white text | #303036, white text, #45454C outline | #141414, white text |
+| clip lamp | #FFD84D, strip text | same | same |
+
+Contrast of text on its ground: ink 6.8:1 (red), 19.7:1 (black), 18.9:1 (white); secondary 4.5:1, 10.0:1, 6.6:1; on a muted column ink 9.7:1, 15.1:1, 14.7:1 and secondary 6.4:1, 7.6:1, 5.2:1. A control the wave does not use is drawn at 35 % on purpose (1.8:1, 3.1:1, 2.3:1): it is inactive, not text to read.
+
+The strip, menus, alerts and tooltips stay dark in every theme, so the hit lights, meters and the yellow clip lamp read the same everywhere. The black and white themes use no red. The logo is a mask of `assets/brand/syd-drums-logo.png` (alpha = how far each pixel lies from #B9031A towards white), filled with the ink on the ground; in the red theme it is identical to the file.
 
 ## Typography
 
@@ -238,7 +261,9 @@ A fixed canvas of 1440 x 900, scaled as a whole. From the top: the status strip 
 
 The left column is always 260 px wide with a 28 px gutter and holds the actions, setup rows and, at the bottom, the read-out. On the KIT page the remaining 1180 px is split into six equal columns (about 196.7 px each), each opened by a 1 px hairline, with a 14 px inset; the eight quick knobs sit in two sub-columns 8 px apart, on a 128 px row pitch starting at y 178. On a channel page the blocks follow signal flow: TONE (600 px), MIX (130 px), NOISE (450 px) in the top band (440 px high), then CLICK, DIST, EQ, ECHO, OUTPUT across the bottom band at widths 1 : 1.25 : 1 : 1 : 1.25. Blocks are inset 18 px and divided by hairlines on their right and bottom edges.
 
-The status strip uses 160 px cells from x 260, one per channel, with the master section after a divider at x 1220. The `lloydstellar.nl` link sits bottom right.
+The status strip uses 160 px cells from x 260, one per channel, with the master section after a divider at x 1220. The `lloydstellar.nl` link sits bottom right. The theme squares (14 px, 8 px apart) end at x 1412, 12 px above the page switch.
+
+On a channel page the drawings sit at the bottom of the top band, 124 px high: the tone level under the TONE knobs (563 px wide), the noise level (222 px) and the filter curve (178 px) under the NOISE controls.
 
 Spacing steps observed: 4 (label gap under a knob, tooltip offset), 6 (between M and S, sub-gaps), 8, 14 (KIT column inset), 16 (between paired action words), 18 (block inset), 28 (left gutter). Action rows in the left column sit on a 31 px pitch.
 
@@ -252,7 +277,7 @@ Flat. There are no shadows, gradients or glows anywhere. Depth is tonal: the str
 
 ## Shapes
 
-Square corners on every rectangle: toggles, segments, the page switch, the wave selector, tooltips, menus, the text entry, level bars and meters. Outlines are 1 px (white on active containers such as the page switch and wave selector, pale red on inactive toggles and segment groups). Circles appear only as small dots with a meaning: the hit lights in the strip, the preset-changed dot, the tick in a menu. Knobs are open arcs of 270 degrees with butt ends, 6 px thick (8 px at 80 px diameter and up). Chevrons are drawn from a 12 x 12 path with a 1.8 px stroke. Drawings (envelopes, filter curve) use 2 px white lines with round joins, 1.5 px at reduced opacity for the extra velocity curves.
+Square corners on every rectangle: toggles, segments, the page switch, the wave selector, tooltips, menus, the text entry, level bars and meters. Outlines are 1 px (white on active containers such as the page switch and wave selector, pale red on inactive toggles and segment groups). Circles appear only as small dots with a meaning: the hit lights in the strip, the preset-changed dot, the tick in a menu. Knobs are open arcs of 270 degrees with butt ends, 6 px thick (8 px at 80 px diameter and up). Chevrons are drawn from a 12 x 12 path with a 1.8 px stroke. Drawings (level curves, filter curve) use 2 px ink lines with round joins, 1.5 px at 60 % for the soft-hit curve, grid lines in ink at 14 %.
 
 ## Components
 
@@ -280,6 +305,12 @@ A 1 px pale rule, the line "LAST TOUCHED · <parameter>" in pale label type, the
 ### Block
 A channel page section: Michroma title at top left, an optional pale right-aligned note in Barlow SemiBold 15 px, hairlines on the right and bottom.
 
+### Theme Squares
+Two 14 px squares filled with the grounds of the two themes not in use, each with a 1 px outline in the ink; hovering adds a second outline 3 px out. A click switches the theme.
+
+### Drawings
+Fixed axes, so a knob moves the curve and never rescales the plot. The tone and noise levels share a log time axis from 1 ms to 20 s (grid lines at 10 ms, 100 ms, 1 s, 10 s, labelled under the plot) and a level axis from 0 to -60 dB (grid lines at -20 and -40 dB, labelled at the right end). Both are measured from a hit rendered on an engine of their own (decision 21). The decay time is marked with a 2 x 10 px tick on the curve and the knob's value beside it in SemiBold 12 px. The filter curve has a log axis from 20 Hz to 20 kHz (grid at 100, 1K, 10K), +18 to -42 dB with 0 dB (LP12's pass band at Res 0) in Track, and the cutoff marked like the decay. Captions sit at the top right in secondary Label type.
+
 ### Popup Menu and Tooltip
 Menus: ink ground, 1 px ink-line border, 24 px rows in Body type, highlighted row in brand red, a 6 px dot for the ticked item, section headers in pale Tag-like type (13 px SemiBold, +0.08 em). Tooltips: deep red, 26 px high, white Barlow Medium 15 px, placed above the hovered control.
 
@@ -289,7 +320,8 @@ Opens over a value when clicked: white field with red text, 1 px white border, s
 ## Do's and Don'ts
 
 ### Do:
-- **Do** keep the whole sheet brand red (#B9031A) and show a muted channel by switching its column to deep red (#8E0214).
+- **Do** keep the whole sheet brand red (#B9031A) and show a muted channel by switching its column to deep red (#8E0214). In the black and white themes the same rule holds with their ground and muted ground.
+- **Do** read every colour from `ui::theme::current()`, never a hard-coded value, so all three themes work.
 - **Do** mark every active state with a white fill and ground-coloured text.
 - **Do** set labels and values in Barlow Condensed capitals with +0.045 em tracking and tabular figures.
 - **Do** keep Michroma for numerals, the preset name, the read-out, wave codes and block titles.

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-12T22:26:33+00:00",
+  "generatedAt": "2026-12-13T12:00:00+00:00",
   "title": "Design System: Syd Drums",
   "extensions": {
     "colorMeta": {
@@ -276,6 +276,86 @@
     "disabled": {
       "unusedParameterOpacity": 0.35,
       "disabledActionOpacity": 0.45
+    },
+    "themes": {
+      "default": "red",
+      "chooser": "Two 12 px squares at the right end of the header, above the page switch, filled with the grounds of the two themes not in use; remembered per user in Interface.settings (decision 21).",
+      "tokens": {
+        "red": {
+          "ground": "#B9031A",
+          "ink": "#FFFFFF",
+          "secondary": "#F6C7CD",
+          "mutedGround": "#8E0214",
+          "mutedNumeral": "#D98A94",
+          "strip": "#140A0B",
+          "stripLine": "#3A2023",
+          "stripRing": "#6E3238",
+          "stripMuted": "#8A5A5F",
+          "stripSelected": "#2A1416",
+          "stripInk": "#FFFFFF",
+          "stripSecondary": "#F6C7CD",
+          "menuHighlight": "#B9031A",
+          "tooltip": "#8E0214",
+          "clip": "#FFD84D"
+        },
+        "black": {
+          "ground": "#0B0B0C",
+          "ink": "#FFFFFF",
+          "secondary": "#B8B8BE",
+          "mutedGround": "#26262A",
+          "mutedNumeral": "#808088",
+          "strip": "#202024",
+          "stripLine": "#3A3A40",
+          "stripRing": "#5C5C64",
+          "stripMuted": "#8C8C94",
+          "stripSelected": "#303036",
+          "stripInk": "#FFFFFF",
+          "stripSecondary": "#B8B8BE",
+          "menuHighlight": "#45454C",
+          "tooltip": "#303036",
+          "clip": "#FFD84D"
+        },
+        "white": {
+          "ground": "#FFFFFF",
+          "ink": "#111111",
+          "secondary": "#5C5C63",
+          "mutedGround": "#E3E3E6",
+          "mutedNumeral": "#76767E",
+          "strip": "#141414",
+          "stripLine": "#38383C",
+          "stripRing": "#64646A",
+          "stripMuted": "#8C8C94",
+          "stripSelected": "#2C2C2E",
+          "stripInk": "#FFFFFF",
+          "stripSecondary": "#C4C4C9",
+          "menuHighlight": "#3A3A3E",
+          "tooltip": "#141414",
+          "clip": "#FFD84D"
+        }
+      },
+      "derived": {
+        "hairline": "ink at 35 %",
+        "track": "ink at 22 %",
+        "plotGrid": "ink at 14 %"
+      },
+      "contrast": {
+        "inkOnGround": {
+          "red": 6.8,
+          "black": 19.7,
+          "white": 18.9
+        },
+        "secondaryOnGround": {
+          "red": 4.5,
+          "black": 10.0,
+          "white": 6.6
+        },
+        "secondaryOnMutedGround": {
+          "red": 6.4,
+          "black": 7.6,
+          "white": 5.2
+        }
+      },
+      "logo": "A mask of assets/brand/syd-drums-logo.png (alpha = blend factor of each pixel from #B9031A towards white) filled with the ink on the ground."
     }
   },
   "components": [
@@ -360,12 +440,13 @@
       "White for type, knob arcs and active states; pale red for secondary labels.",
       "Huge Michroma numerals as column heads; Barlow Condensed capitals with extra tracking for every label and value.",
       "Square corners everywhere; 1 px hairlines divide the grid.",
-      "Fixed 1440 x 900 canvas, scaled as a whole."
+      "Fixed 1440 x 900 canvas, scaled as a whole.",
+      "Three themes (decision 21): red by default, black and white by choice; every colour is a role in ui::Palette."
     ],
     "rules": [
       {
         "name": "The One Sheet Rule",
-        "body": "The window ground is brand red; deep red replaces it only for a muted channel, and ink only for the status strip and the menus and alerts that float above the sheet. No other background colour exists.",
+        "body": "The window ground is brand red; deep red replaces it only for a muted channel, and ink only for the status strip and the menus and alerts that float above the sheet. No other background colour exists. The black and white themes keep the rule with their own ground and muted ground.",
         "section": "colors"
       },
       {

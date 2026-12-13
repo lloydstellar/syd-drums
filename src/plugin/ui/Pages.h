@@ -26,6 +26,7 @@ struct Actions
     std::function<void(int, juce::Component*)> channelPresetMenu, channelMenu;
     std::function<juce::String()> updateVersion;
     std::function<void()> openUpdate;
+    std::function<void(theme::Id)> selectTheme; // decision 21
 };
 
 // The last touched parameter, large (decision 15).
@@ -98,6 +99,9 @@ public:
 
 private:
     juce::Rectangle<float> prevArea() const, nextArea() const, nameArea() const, navArea() const, navTab(int i) const;
+    // the two theme squares at the right end, above the page switch: the themes not in use
+    juce::Rectangle<float> themeSquare(int i) const;
+    theme::Id themeOf(int i) const;
     float nameSize() const { return kitPage ? 30.0f : 26.0f; }
     Context& ctx_;
     Actions& actions_;
@@ -211,12 +215,15 @@ private:
     std::vector<std::unique_ptr<Knob>> knobs_;
     std::vector<std::unique_ptr<LabelledSegments>> segs_;
     std::unique_ptr<Segments> filter_, dist_;
+    // the global echo settings, the same controls as the KIT page's ECHO row (decision 17)
+    ToggleBox echoSync_;
+    ValueText echoDivision_, echoTempo_;
     ToneEnvelopeView tone_;
     NoiseEnvelopeView noise_;
     FilterCurveView filterCurve_;
     NameEntry entry_;
     bool shownMuted_ = false, shownLit_ = false;
-    juce::String shownName_, shownEcho_;
+    juce::String shownName_;
 };
 
 class LinkText final : public juce::Component

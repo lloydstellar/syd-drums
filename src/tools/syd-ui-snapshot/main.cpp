@@ -9,6 +9,9 @@
 //       --hover      show a hovered control with its tooltip
 //       --browser kits|sounds   the preset browser open on that tab (over the page of --page)
 //       --entry N    with --browser: the cursor on the N-th entry of the list
+//       --theme T    red, black or white (decision 21; default: the user's choice); not remembered
+//       --kit B:I    load kit I (from 0) of built-in bank B (from 0) instead of the first one
+//       --set ID=V   set a host parameter to a stored value first, e.g. c2_tone_decay=40 (repeatable)
 //   syd-ui-snapshot --selftest                  parameters, state, kit load, block-size independence
 //
 // Built twice: syd-ui-snapshot (Syd Drums) and syd-ui-snapshot-single (Syd Drums Single).
@@ -442,6 +445,9 @@ int main(int argc, char** argv)
     float scale = 1.0f;
     int page = 0, width = 1440, mute = 0, solo = 0, noname = 0, browser = -1, entry = -1;
     bool hover = false;
+    juce::String themeName; // empty: the theme the user chose last
+    int kitBank = -1, kitIndex = 0;
+    juce::StringArray sets;
     for (int i = 2; i < argc; ++i)
     {
         const juce::String a = argv[i];
@@ -461,6 +467,16 @@ int main(int argc, char** argv)
             browser = juce::String(argv[++i]) == "sounds" ? 1 : 0;
         else if (a == "--entry" && i + 1 < argc)
             entry = juce::String(argv[++i]).getIntValue();
+        else if (a == "--theme" && i + 1 < argc)
+            themeName = argv[++i];
+        else if (a == "--kit" && i + 1 < argc)
+        {
+            const juce::String k = argv[++i];
+            kitBank = k.upToFirstOccurrenceOf(":", false, false).getIntValue();
+            kitIndex = k.fromFirstOccurrenceOf(":", false, false).getIntValue();
+        }
+        else if (a == "--set" && i + 1 < argc)
+            sets.add(argv[++i]);
         else if (a.getFloatValue() > 0.0f)
             scale = a.getFloatValue();
     }
@@ -479,6 +495,15 @@ int main(int argc, char** argv)
         proc.loadKit(presets::kitBanks().front().kits.front().kit);
         proc.setPresetRef({ 0, 0 });
     }
+    if (kitBank >= 0 && kitBank < int(presets::kitBanks().size()))
+    {
+        const auto& bank = presets::kitBanks()[size_t(kitBank)];
+        const int index = juce::jlimit(0, int(bank.kits.size()) - 1, kitIndex);
+        proc.loadKit(bank.kits[size_t(index)].kit);
+        proc.setPresetRef({ kitBank, index });
+    }
+    for (const auto& s : sets)
+        setParam(proc, s.upToFirstOccurrenceOf("=", false, false).trim(), s.fromFirstOccurrenceOf("=", false, false).getIntValue());
     if (mute >= 1 && mute <= PluginProcessor::kChannels && !PluginProcessor::kSingle)
         setParam(proc, "c" + juce::String(mute) + "_mute", 1);
     if (solo >= 1 && solo <= PluginProcessor::kChannels && !PluginProcessor::kSingle)
@@ -495,6 +520,8 @@ int main(int argc, char** argv)
     editor->setSize(width, juce::roundToInt(width * 900.0 / 1440.0));
     if (ed != nullptr)
     {
+        if (themeName.isNotEmpty())
+            ed->selectTheme(ui::theme::fromKey(themeName), false);
         ed->showPage(page);
         if (browser >= 0)
             ed->openBrowser(browser, juce::jmax(0, page - 1));

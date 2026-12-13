@@ -20,7 +20,8 @@ class UpdateCheck;
 // size remembered per user). Syd Drums Single shows its one channel page.
 class PluginEditor final : public juce::AudioProcessorEditor,
                            public juce::FileDragAndDropTarget,
-                           private juce::Timer
+                           private juce::Timer,
+                           private ui::theme::Listener
 {
 public:
     explicit PluginEditor(PluginProcessor&);
@@ -53,10 +54,16 @@ public:
     // its tooltip. browserEntry >= 0: the browser's cursor on that entry.
     void snapshotDemo(bool hover, int browserEntry = -1);
 
+    // Switches the colour theme (decision 21) of every open editor of this plugin; persist
+    // remembers it for the user in Interface.settings (the tools don't).
+    void selectTheme(ui::theme::Id id, bool persist);
+
 private:
     class Content;
 
     void timerCallback() override;
+    void themeChanged() override;
+    void readSharedSettings(); // the theme another instance or the other plugin chose
     void showMainMenu(juce::Component* target);
     void showChannelMenu(int ch, juce::Component* target);
     void toggleBrowser();
@@ -86,6 +93,9 @@ private:
     juce::Random random_;
 
     std::unique_ptr<juce::PropertiesFile> settings_;
+    int width_ = 0;                 // written to settings_ when the editor closes
+    juce::Time settingsTime_;       // modification time of Interface.settings when last read
+    int settingsPoll_ = 0;
     std::unique_ptr<juce::FileChooser> chooser_;
     juce::Component::SafePointer<juce::AlertWindow> saveWindow_;
     juce::String updateVersion_;

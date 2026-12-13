@@ -86,7 +86,7 @@ public:
         strip.repaint();
     }
 
-    void paint(juce::Graphics& g) override { g.fillAll(ui::colour::red); }
+    void paint(juce::Graphics& g) override { g.fillAll(ui::theme::current().ground); }
 
     ui::StatusStrip strip;
     ui::Header header;
@@ -135,6 +135,7 @@ PluginEditor::PluginEditor(PluginProcessor& p) : AudioProcessorEditor(p), proc_(
         if (updates_ != nullptr)
             updates_->downloadPage().launchInDefaultBrowser();
     };
+    a.selectTheme = [this](ui::theme::Id id) { selectTheme(id, true); };
 
     ui::Browser::Host host;
     host.loadKit = [this](int bank, int index) { loadBankKit(bank, index); };
@@ -148,6 +149,9 @@ PluginEditor::PluginEditor(PluginProcessor& p) : AudioProcessorEditor(p), proc_(
     juce::PropertiesFile::Options options;
     options.storageFormat = juce::PropertiesFile::storeAsXML;
     settings_ = std::make_unique<juce::PropertiesFile>(settingsFile(), options);
+    settingsTime_ = settingsFile().getLastModificationTime();
+    ui::theme::addListener(this);
+    ui::theme::set(ui::theme::fromKey(settings_->getValue("theme"), ui::theme::currentId()));
     int width = ui::kDesignWidth;
     if (const auto* display = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
         width = juce::jmin(width, int((display->userBounds.getHeight() - 80) * ui::kDesignWidth / ui::kDesignHeight));
@@ -166,7 +170,16 @@ PluginEditor::PluginEditor(PluginProcessor& p) : AudioProcessorEditor(p), proc_(
 
 PluginEditor::~PluginEditor()
 {
+    ui::theme::removeListener(this);
     stopTimer();
+    if (width_ > 0 && settings_ != nullptr)
+    {
+        // read the file again first, so a theme chosen in another instance or in the other
+        // plugin is kept
+        settings_->reload();
+        settings_->setValue(PP::kSingle ? "widthSingle" : "width", width_);
+        settings_->saveIfNeeded();
+    }
     if (presetDrag_)
         proc_.endEdit();
     juce::PopupMenu::dismissAllActiveMenus();
@@ -194,13 +207,13 @@ void PluginEditor::startUpdateCheck()
         });
 }
 
-void PluginEditor::paint(juce::Graphics& g) { g.fillAll(ui::colour::red); }
+void PluginEditor::paint(juce::Graphics& g) { g.fillAll(ui::theme::current().ground); }
 
 void PluginEditor::resized()
 {
     content_->setTransform(juce::AffineTransform::scale(float(getWidth()) / float(ui::kDesignWidth)));
-    if (proc_.wrapperType != juce::AudioProcessor::wrapperType_Undefined && settings_ != nullptr)
-        settings_->setValue(PP::kSingle ? "widthSingle" : "width", getWidth()); // written when the editor closes
+    if (proc_.wrapperType != juce::AudioProcessor::wrapperType_Undefined)
+        width_ = getWidth(); // written when the editor closes
 }
 
 void PluginEditor::showPage(int pg)
@@ -240,8 +253,43 @@ void PluginEditor::toggleBrowser()
         openBrowser(PP::kSingle ? 1 : 0, juce::jmax(0, page_ - 1));
 }
 
+void PluginEditor::selectTheme(ui::theme::Id id, bool persist)
+{
+    ui::theme::set(id);
+    if (persist && settings_ != nullptr)
+    {
+        settings_->reload();
+        settings_->setValue("theme", ui::theme::key(id));
+        settings_->saveIfNeeded();
+        settingsTime_ = settingsFile().getLastModificationTime();
+    }
+}
+
+void PluginEditor::themeChanged()
+{
+    lnf_.applyTheme();
+    sendLookAndFeelChange();
+    repaint();
+}
+
+void PluginEditor::readSharedSettings()
+{
+    // About once a second: when Interface.settings changed on disk (a theme chosen in Syd Drums
+    // Single while Syd Drums is open, or the other way round), take its theme.
+    if (++settingsPoll_ < 30 || settings_ == nullptr)
+        return;
+    settingsPoll_ = 0;
+    const auto t = settingsFile().getLastModificationTime();
+    if (t == settingsTime_)
+        return;
+    settingsTime_ = t;
+    settings_->reload();
+    ui::theme::set(ui::theme::fromKey(settings_->getValue("theme"), ui::theme::currentId()));
+}
+
 void PluginEditor::timerCallback()
 {
+    readSharedSettings();
     content_->strip.tick();
     content_->header.refresh();
     if (content_->kit != nullptr && content_->kit->isVisible())
@@ -705,6 +753,19 @@ void PluginEditor::saveToUserBank()
     saveWindow_ = window;
     const auto current = proc_.kitName();
     window->addTextEditor("name", current == Kit::kInitName ? "KIT " + juce::String(slot + 1) : current, "Name");
+    if (auto* te = window->getTextEditor("name"))
+    {
+        // the field colours of the alert window, not the sheet's
+        const auto& t = ui::theme::current();
+        te->setColour(juce::TextEditor::backgroundColourId, t.fieldGround);
+        te->setColour(juce::TextEditor::textColourId, t.fieldInk);
+        te->setColour(juce::TextEditor::highlightColourId, ui::theme::currentId() == ui::theme::Id::red ? t.secondary : t.fieldInk.withAlpha(0.2f));
+        te->setColour(juce::TextEditor::highlightedTextColourId, t.fieldInk);
+        te->setColour(juce::TextEditor::outlineColourId, t.fieldGround);
+        te->setColour(juce::TextEditor::focusedOutlineColourId, t.fieldGround);
+        te->setColour(juce::CaretComponent::caretColourId, t.fieldInk);
+        te->applyColourToAllText(t.fieldInk);
+    }
     juce::StringArray slots;
     for (int s = 0; s < UserBank::kSlots; ++s)
         slots.add(juce::String(s + 1).paddedLeft('0', 3) + "  " + proc_.userBank.name(s));

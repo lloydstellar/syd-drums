@@ -2,12 +2,98 @@
 
 #include "SydUiData.h"
 
+#include <array>
 #include <map>
 
 namespace ui
 {
 namespace
 {
+juce::Colour rgb(juce::uint32 v) { return juce::Colour(0xff000000 | v); }
+
+Palette makePalette(theme::Id id)
+{
+    Palette p;
+    switch (id)
+    {
+    case theme::Id::red: // decision 18, unchanged
+        p.ground = rgb(0xb9031a);
+        p.ink = rgb(0xffffff);
+        p.secondary = rgb(0xf6c7cd);
+        p.mutedGround = rgb(0x8e0214);
+        p.mutedNumeral = rgb(0xd98a94);
+        p.strip = rgb(0x140a0b);
+        p.stripSecondary = p.secondary;
+        p.stripLine = rgb(0x3a2023);
+        p.stripRing = rgb(0x6e3238);
+        p.stripMuted = rgb(0x8a5a5f);
+        p.stripSelected = rgb(0x2a1416);
+        p.menuHighlight = p.ground;
+        p.tooltip = p.tooltipOutline = p.mutedGround;
+        p.fieldInk = p.ground;
+        break;
+    case theme::Id::black:
+        p.ground = rgb(0x0b0b0c);
+        p.ink = rgb(0xffffff);
+        p.secondary = rgb(0xb8b8be);
+        p.mutedGround = rgb(0x26262a);
+        p.mutedNumeral = rgb(0x808088);
+        p.strip = rgb(0x202024);
+        p.stripSecondary = p.secondary;
+        p.stripLine = rgb(0x3a3a40);
+        p.stripRing = rgb(0x5c5c64);
+        p.stripMuted = rgb(0x8c8c94);
+        p.stripSelected = rgb(0x303036);
+        p.menuHighlight = rgb(0x45454c);
+        p.tooltip = rgb(0x303036);
+        p.tooltipOutline = rgb(0x45454c);
+        p.fieldInk = p.ground;
+        break;
+    case theme::Id::white:
+        p.ground = rgb(0xffffff);
+        p.ink = rgb(0x111111);
+        p.secondary = rgb(0x5c5c63);
+        p.mutedGround = rgb(0xe3e3e6);
+        p.mutedNumeral = rgb(0x76767e);
+        p.strip = rgb(0x141414);
+        p.stripSecondary = rgb(0xc4c4c9);
+        p.stripLine = rgb(0x38383c);
+        p.stripRing = rgb(0x64646a);
+        p.stripMuted = rgb(0x8c8c94);
+        p.stripSelected = rgb(0x2c2c2e);
+        p.menuHighlight = rgb(0x3a3a3e);
+        p.tooltip = p.tooltipOutline = p.strip;
+        p.fieldInk = p.ink;
+        break;
+    }
+    p.hairline = p.ink.withAlpha(0.35f);
+    p.track = p.ink.withAlpha(0.22f);
+    p.stripInk = rgb(0xffffff);
+    p.menu = p.strip;
+    p.menuInk = p.stripInk;
+    p.menuSecondary = p.stripSecondary;
+    p.menuLine = p.stripLine;
+    p.menuMuted = p.stripMuted;
+    p.tooltipInk = rgb(0xffffff);
+    p.clip = rgb(0xffd84d);
+    p.clipInk = p.strip;
+    p.fieldGround = rgb(0xffffff);
+    return p;
+}
+
+const std::array<Palette, theme::kCount>& palettes()
+{
+    static const std::array<Palette, theme::kCount> all { makePalette(theme::Id::red), makePalette(theme::Id::black),
+                                                          makePalette(theme::Id::white) };
+    return all;
+}
+
+theme::Id currentTheme = theme::Id::red;
+juce::Array<theme::Listener*>& listeners()
+{
+    static juce::Array<theme::Listener*> l;
+    return l;
+}
 juce::Typeface::Ptr load(const char* data, int size) { return juce::Typeface::createSystemTypefaceFor(data, size_t(size)); }
 
 struct Faces
@@ -23,6 +109,43 @@ struct Faces
     }
 };
 } // namespace
+
+namespace theme
+{
+namespace detail
+{
+Palette live = makePalette(Id::red);
+}
+
+const Palette& current() { return detail::live; }
+Id currentId() { return currentTheme; }
+const Palette& palette(Id id) { return palettes()[size_t(juce::jlimit(0, kCount - 1, int(id)))]; }
+
+void set(Id id)
+{
+    if (id == currentTheme)
+        return;
+    currentTheme = id;
+    detail::live = palette(id);
+    for (auto* l : listeners())
+        l->themeChanged();
+}
+
+juce::String key(Id id) { return id == Id::black ? "black" : id == Id::white ? "white" : "red"; }
+
+Id fromKey(const juce::String& k, Id fallback)
+{
+    for (int i = 0; i < kCount; ++i)
+        if (k == key(Id(i)))
+            return Id(i);
+    return fallback;
+}
+
+juce::String name(Id id) { return id == Id::black ? "Black theme" : id == Id::white ? "White theme" : "Red theme"; }
+
+void addListener(Listener* l) { listeners().addIfNotAlreadyThere(l); }
+void removeListener(Listener* l) { listeners().removeFirstMatchingValue(l); }
+} // namespace theme
 
 juce::Font display(float px, float tracking)
 {
@@ -55,9 +178,36 @@ void drawText(juce::Graphics& g, const juce::String& text, juce::Rectangle<float
     g.drawText(text, area, just, true);
 }
 
+namespace
+{
+// The logo file is white type on exactly #B9031A. Each pixel is red + a * (white - red); a,
+// found per pixel by least squares over the three channels, becomes the mask's alpha, so the
+// anti-aliased edges keep their exact blend in every theme.
+juce::Image logoMask()
+{
+    const auto src = juce::ImageCache::getFromMemory(SydUiData::syddrumslogo_png, SydUiData::syddrumslogo_pngSize);
+    if (!src.isValid())
+        return {};
+    juce::Image mask(juce::Image::SingleChannel, src.getWidth(), src.getHeight(), false);
+    const juce::Image::BitmapData in(src, juce::Image::BitmapData::readOnly);
+    juce::Image::BitmapData out(mask, juce::Image::BitmapData::writeOnly);
+    constexpr float r0 = 185.0f, g0 = 3.0f, b0 = 26.0f;
+    constexpr float dr = 255.0f - r0, dg = 255.0f - g0, db = 255.0f - b0;
+    constexpr float norm = 1.0f / (dr * dr + dg * dg + db * db);
+    for (int y = 0; y < src.getHeight(); ++y)
+        for (int x = 0; x < src.getWidth(); ++x)
+        {
+            const auto c = in.getPixelColour(x, y);
+            const float a = ((float(c.getRed()) - r0) * dr + (float(c.getGreen()) - g0) * dg + (float(c.getBlue()) - b0) * db) * norm;
+            *out.getPixelPointer(x, y) = juce::uint8(juce::jlimit(0, 255, juce::roundToInt(a * 255.0f)));
+        }
+    return mask;
+}
+} // namespace
+
 void drawLogo(juce::Graphics& g, juce::Rectangle<float> area)
 {
-    static const juce::Image source = juce::ImageCache::getFromMemory(SydUiData::syddrumslogo_png, SydUiData::syddrumslogo_pngSize);
+    static const juce::Image source = logoMask();
     static juce::Image scaled;
     if (!source.isValid())
         return;
@@ -74,7 +224,8 @@ void drawLogo(juce::Graphics& g, juce::Rectangle<float> area)
         scaled = img.rescaled(w, juce::jmax(1, juce::roundToInt(float(w) * aspect)), juce::Graphics::highResamplingQuality);
     }
     g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
-    g.drawImage(scaled, area);
+    g.setColour(theme::current().ink);
+    g.drawImage(scaled, area, juce::RectanglePlacement::stretchToFit, true);
 }
 
 void drawChevron(juce::Graphics& g, juce::Rectangle<float> area, bool right, juce::Colour c)
@@ -100,45 +251,48 @@ void drawChevron(juce::Graphics& g, juce::Rectangle<float> area, bool right, juc
 }
 
 //==============================================================================
-LookAndFeel::LookAndFeel()
+LookAndFeel::LookAndFeel() { applyTheme(); }
+
+void LookAndFeel::applyTheme()
 {
-    using namespace colour;
-    setColour(juce::PopupMenu::backgroundColourId, ink);
-    setColour(juce::PopupMenu::textColourId, white);
-    setColour(juce::PopupMenu::headerTextColourId, pale);
-    setColour(juce::PopupMenu::highlightedBackgroundColourId, red);
-    setColour(juce::PopupMenu::highlightedTextColourId, white);
-    setColour(juce::TooltipWindow::backgroundColourId, deep);
-    setColour(juce::TooltipWindow::textColourId, white);
-    setColour(juce::TooltipWindow::outlineColourId, deep);
-    setColour(juce::TextEditor::backgroundColourId, white);
-    setColour(juce::TextEditor::textColourId, red);
-    setColour(juce::TextEditor::highlightColourId, pale);
-    setColour(juce::TextEditor::highlightedTextColourId, red);
-    setColour(juce::TextEditor::outlineColourId, white);
-    setColour(juce::TextEditor::focusedOutlineColourId, white);
-    setColour(juce::CaretComponent::caretColourId, red);
-    setColour(juce::AlertWindow::backgroundColourId, ink);
-    setColour(juce::AlertWindow::textColourId, white);
-    setColour(juce::AlertWindow::outlineColourId, red);
-    setColour(juce::TextButton::buttonColourId, red);
-    setColour(juce::TextButton::buttonOnColourId, white);
-    setColour(juce::TextButton::textColourOffId, white);
-    setColour(juce::TextButton::textColourOnId, red);
-    setColour(juce::ComboBox::backgroundColourId, white);
-    setColour(juce::ComboBox::textColourId, red);
-    setColour(juce::ComboBox::outlineColourId, white);
-    setColour(juce::ComboBox::arrowColourId, red);
-    setColour(juce::Label::textColourId, white);
-    setColour(juce::ResizableWindow::backgroundColourId, red);
+    const auto& t = theme::current();
+    setColour(juce::PopupMenu::backgroundColourId, t.menu);
+    setColour(juce::PopupMenu::textColourId, t.menuInk);
+    setColour(juce::PopupMenu::headerTextColourId, t.menuSecondary);
+    setColour(juce::PopupMenu::highlightedBackgroundColourId, t.menuHighlight);
+    setColour(juce::PopupMenu::highlightedTextColourId, t.menuInk);
+    setColour(juce::TooltipWindow::backgroundColourId, t.tooltip);
+    setColour(juce::TooltipWindow::textColourId, t.tooltipInk);
+    setColour(juce::TooltipWindow::outlineColourId, t.tooltipOutline);
+    // text entry over a value on the sheet: an ink field with ground-coloured text
+    setColour(juce::TextEditor::backgroundColourId, t.ink);
+    setColour(juce::TextEditor::textColourId, t.ground);
+    setColour(juce::TextEditor::highlightColourId, t.secondary);
+    setColour(juce::TextEditor::highlightedTextColourId, t.ground);
+    setColour(juce::TextEditor::outlineColourId, t.ink);
+    setColour(juce::TextEditor::focusedOutlineColourId, t.ink);
+    setColour(juce::CaretComponent::caretColourId, t.ground);
+    setColour(juce::AlertWindow::backgroundColourId, t.menu);
+    setColour(juce::AlertWindow::textColourId, t.menuInk);
+    setColour(juce::AlertWindow::outlineColourId, t.menuHighlight);
+    setColour(juce::TextButton::buttonColourId, t.menuHighlight);
+    setColour(juce::TextButton::buttonOnColourId, t.menuInk);
+    setColour(juce::TextButton::textColourOffId, t.menuInk);
+    setColour(juce::TextButton::textColourOnId, t.menuHighlight);
+    setColour(juce::ComboBox::backgroundColourId, t.fieldGround);
+    setColour(juce::ComboBox::textColourId, t.fieldInk);
+    setColour(juce::ComboBox::outlineColourId, t.fieldGround);
+    setColour(juce::ComboBox::arrowColourId, t.fieldInk);
+    setColour(juce::Label::textColourId, t.menuInk);
+    setColour(juce::ResizableWindow::backgroundColourId, t.ground);
 }
 
 juce::Font LookAndFeel::getPopupMenuFont() { return label(16.0f); }
 
 void LookAndFeel::drawPopupMenuBackground(juce::Graphics& g, int width, int height)
 {
-    g.fillAll(colour::ink);
-    g.setColour(colour::inkLine);
+    g.fillAll(theme::current().menu);
+    g.setColour(theme::current().menuLine);
     g.drawRect(0, 0, width, height, 1);
 }
 
@@ -148,19 +302,19 @@ void LookAndFeel::drawPopupMenuItem(juce::Graphics& g, const juce::Rectangle<int
 {
     if (isSeparator)
     {
-        g.setColour(colour::inkLine);
+        g.setColour(theme::current().menuLine);
         g.fillRect(area.reduced(8, 0).withHeight(1).withY(area.getCentreY()));
         return;
     }
     auto r = area.toFloat();
     if (isHighlighted && isActive)
     {
-        g.setColour(colour::red);
+        g.setColour(theme::current().menuHighlight);
         g.fillRect(r);
     }
-    auto c = textColour != nullptr ? *textColour : colour::white;
+    auto c = textColour != nullptr ? *textColour : theme::current().menuInk;
     if (!isActive)
-        c = colour::inkMuted;
+        c = theme::current().menuMuted;
     r.removeFromLeft(10.0f);
     auto tick = r.removeFromLeft(12.0f);
     if (isTicked)
@@ -175,7 +329,7 @@ void LookAndFeel::drawPopupMenuItem(juce::Graphics& g, const juce::Rectangle<int
     g.setFont(getPopupMenuFont());
     if (shortcutKeyText.isNotEmpty())
     {
-        g.setColour(colour::pale);
+        g.setColour(theme::current().menuSecondary);
         g.drawText(shortcutKeyText, r.removeFromRight(80.0f), juce::Justification::centredRight);
         g.setColour(c);
     }
@@ -184,7 +338,7 @@ void LookAndFeel::drawPopupMenuItem(juce::Graphics& g, const juce::Rectangle<int
 
 void LookAndFeel::drawPopupMenuSectionHeader(juce::Graphics& g, const juce::Rectangle<int>& area, const juce::String& sectionName)
 {
-    g.setColour(colour::pale);
+    g.setColour(theme::current().menuSecondary);
     g.setFont(label(13.0f, true, 0.08f));
     g.drawText(sectionName.toUpperCase(), area.reduced(28, 0).withTrimmedTop(4), juce::Justification::centredLeft, true);
 }
@@ -229,8 +383,11 @@ juce::Rectangle<int> LookAndFeel::getTooltipBounds(const juce::String& tipText, 
 
 void LookAndFeel::drawTooltip(juce::Graphics& g, const juce::String& text, int width, int height)
 {
-    g.fillAll(colour::deep);
-    g.setColour(colour::white);
+    const auto& t = theme::current();
+    g.fillAll(t.tooltip);
+    g.setColour(t.tooltipOutline);
+    g.drawRect(0, 0, width, height, 1);
+    g.setColour(t.tooltipInk);
     g.setFont(label(15.0f));
     g.drawText(text, juce::Rectangle<int>(0, 0, width, height).reduced(10, 0), juce::Justification::centredLeft, false);
 }
@@ -244,7 +401,7 @@ juce::Font LookAndFeel::getLabelFont(juce::Label&) { return label(16.0f); }
 
 void LookAndFeel::drawCornerResizer(juce::Graphics& g, int w, int h, bool isMouseOver, bool isMouseDragging)
 {
-    g.setColour((isMouseOver || isMouseDragging) ? colour::white : colour::pale.withAlpha(0.5f));
+    g.setColour((isMouseOver || isMouseDragging) ? theme::current().ink : theme::current().secondary.withAlpha(0.5f));
     const float s = float(juce::jmin(w, h));
     for (float i = 0.35f; i < 1.0f; i += 0.3f)
         g.drawLine(float(w) - s * i, float(h), float(w), float(h) - s * i, 1.0f);
