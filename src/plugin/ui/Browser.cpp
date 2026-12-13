@@ -350,12 +350,12 @@ void Browser::buildRows()
         }
         if (!PP::kSingle)
         {
+            // the USER kits as buildSounds() read them; before the first open() there are none
+            // (resized() builds the rows while the editor is made)
             std::vector<int> slots;
-#if !SYD_SINGLE
-            for (int s = 0; s < UserBank::kSlots; ++s)
-                if (!ctx_.proc.userBank.isInit(s))
-                    slots.push_back(s);
-#endif
+            for (size_t s = 0; s < userKits_.size(); ++s)
+                if (userKits_[s].name != Kit::kInitName)
+                    slots.push_back(int(s));
             add({ Row::kBank, "USER", plural(int(slots.size()), "KIT", "KITS") }, kBankRow);
             if (slots.empty())
                 add({ Row::kNote, "NO KITS STORED YET. SAVE ON THE KIT PAGE STORES THE KIT YOU HEAR HERE" }, kKitRow + 10);
