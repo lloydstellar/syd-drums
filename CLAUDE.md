@@ -71,7 +71,15 @@ LLOYDSTELLAR_NO_UPDATE_CHECK=1 xvfb-run -a pluginval --strictness-level 10 --val
 vst3-validator "out/plugin/SydDrums_artefacts/Release/VST3/Syd Drums.vst3"
 ```
 
-Windows: on Erik's own PC, see `docs/BUILD_WINDOWS.md` (`scripts/build-windows.ps1`). macOS: later, through a workflow started by hand, with the `.pkg` installer of decision 16; set `CMAKE_OSX_DEPLOYMENT_TARGET` before `project()` then, as in Thrift Store FM.
+Windows: on Erik's own PC, see `docs/BUILD_WINDOWS.md` (`scripts/build-windows.ps1`).
+
+Release packages (PLAN phase 9, decision 16), each a folder `Syd Drums <version>` with the plugins, `packaging/INSTALL.txt`, `LICENSE.txt`, `THIRD-PARTY-NOTICES.txt` and `docs/manual/Syd-Drums-Manual.pdf`; the version comes from `project(VERSION)`:
+
+- Linux: `scripts/package-linux.sh` builds in an Ubuntu 22.04 container (Docker, `packaging/linux/Dockerfile`) and writes `dist/Syd-Drums-<version>-Linux-x86_64.tar.gz`.
+- macOS: the workflow `macOS build` (`.github/workflows/macos.yml`, started by hand) builds universal binaries (`CMAKE_OSX_DEPLOYMENT_TARGET` 11.0, set before `project()`), makes the `.pkg` with `packaging/macos/make-pkg.sh`, installs it on the runner and runs auval; artifact `Syd-Drums-<version>-macOS.zip`.
+- Windows: the workflow `Windows build` (`.github/workflows/windows.yml`, started by hand) runs `scripts/build-windows.ps1 -Package` and pluginval on both VST3s; artifact `Syd-Drums-<version>-Windows.zip`.
+
+All three refuse to package without the manual PDF unless told it is a test run (`--allow-missing-manual`, `-AllowMissingManual`, or the workflow's checkbox). After a change to the licences or fonts, regenerate the notices with `scripts/make_notices.py`.
 
 ## How the plugin keeps time
 

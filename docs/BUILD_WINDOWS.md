@@ -1,6 +1,6 @@
 # Building on Windows
 
-Windows builds happen on Erik's own PC, not on GitHub Actions (until the repository is public, decision 16). The Claude Code on that PC pulls the repository, runs the script below and installs the result.
+Windows builds happen on Erik's own PC. The Claude Code on that PC pulls the repository, runs the script below and installs the result. The release zip can also come from the GitHub workflow `Windows build` (`.github/workflows/windows.yml`), which runs the same script and pluginval; it only starts by hand (decision 16).
 
 ## Once
 
@@ -47,7 +47,7 @@ pluginval.exe --strictness-level 10 --validate-in-process "out\windows\SydDrums_
 .\scripts\build-windows.ps1 -Package
 ```
 
-This makes `dist\Syd-Drums-<version>-Windows.zip` with a folder `Syd Drums <version>`: both VST3 plugins, both standalone apps, `LICENSE.txt`, and once they exist `INSTALL.txt`, `THIRD-PARTY-NOTICES.txt` and the manual PDF (the script warns while they are missing; they come in phases 8 and 9). The version comes from `CMakeLists.txt`. The C++ runtime is linked statically, so users need no Visual C++ Redistributable.
+This makes `dist\Syd-Drums-<version>-Windows.zip` with a folder `Syd Drums <version>`: both VST3 plugins, both standalone apps, `INSTALL.txt` (from `packaging\`), `LICENSE.txt`, `THIRD-PARTY-NOTICES.txt` and the manual `Syd-Drums-Manual.pdf` (from `docs\manual\`). The script stops before building when the manual is missing; `-Package -AllowMissingManual` makes a test package without it. The version comes from `CMakeLists.txt`. The C++ runtime is linked statically, so users need no Visual C++ Redistributable.
 
 Before handing the zip to Erik:
 

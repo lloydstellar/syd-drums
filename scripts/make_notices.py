@@ -40,20 +40,46 @@ ENTRIES = [
     ("Opus, via JUCE", "audio file support", os.path.join(JUCE, "juce_audio_formats/codecs/opus/opus/COPYING")),
     ("libopusenc, via JUCE", "audio file support", os.path.join(JUCE, "juce_audio_formats/codecs/opus/libopusenc/COPYING")),
     ("opusfile, via JUCE", "audio file support", os.path.join(JUCE, "juce_audio_formats/codecs/opus/opusfile/COPYING")),
+    ("libcurl (Linux only, not included)", "https for the update check", None),
+    ("Built-in presets", "FACTORY and TECHNO/ELECTRO banks, channel presets and sound library", None),
 ]
+
+# entries without a licence file that need a few words of explanation
+TEXTS = {
+    "libcurl (Linux only, not included)": """\
+On Linux the update check uses the libcurl library of your system when it
+runs. Syd Drums does not contain libcurl and does not need it to load; without
+it the update check finds nothing. libcurl is made by Daniel Stenberg and many
+contributors and is licensed under the curl licence:
+https://curl.se/docs/copyright.html""",
+    "Built-in presets": """\
+FACTORY holds the 200 programs of the Nord Drum 2 factory banks version 2.16
+(Kits1, Kits2, Tuned and Fantasy), which Clavia DMI AB publishes for free on
+nordkeyboards.com. TECHNO/ELECTRO holds kits from two free artist banks on the
+same site: the bank by Andreas Tilliander and the bank by Boska. The channel
+presets and the sound library are single channels taken from these programs.
+Only the sound settings are used; the kit names are our own. Thanks to Clavia,
+Andreas Tilliander and Boska for sharing their sounds.
+
+Nord and Nord Drum are names of Clavia DMI AB. Syd Drums is not affiliated
+with Clavia DMI AB, Andreas Tilliander or Boska.""",
+}
 
 parts = ["""SYD DRUMS - THIRD-PARTY NOTICES
 ===============================
 
 Syd Drums and Syd Drums Single are licensed under the GNU Affero General Public
 License v3 (LICENSE). They contain code and fonts from the projects below. Their
-copyright notices and licences follow.
+copyright notices and licences follow, and at the end the sources of the
+built-in presets.
 """]
 for title, use, path in ENTRIES:
     parts.append("\n\n" + "-" * 76 + f"\n{title}\n{use}\n" + "-" * 76 + "\n")
     if path:
         with open(path, encoding="utf-8", errors="replace") as f:
             parts.append("\n" + f.read().strip() + "\n")
+    elif title in TEXTS:
+        parts.append("\n" + TEXTS[title] + "\n")
 
 with open(OUT, "w", encoding="utf-8", newline="\n") as f:
     f.write("".join(parts))

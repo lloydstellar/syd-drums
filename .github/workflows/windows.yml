@@ -1,0 +1,55 @@
+# Windows build and release package: VST3 and standalone app of Syd Drums and
+# Syd Drums Single (x64). Started by hand only (Actions > Windows build > Run
+# workflow). Windows can also be built on Erik's own PC with the same script
+# (docs/BUILD_WINDOWS.md).
+name: Windows build
+
+on:
+  workflow_dispatch:
+    inputs:
+      allow_missing_manual:
+        description: "Test run: package without the manual PDF"
+        type: boolean
+        default: false
+
+# no update checks from test runs (github.com/lloydstellar/update-check)
+env:
+  LLOYDSTELLAR_NO_UPDATE_CHECK: "1"
+
+jobs:
+  build:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build, test and package
+        shell: pwsh
+        env:
+          ALLOW_MISSING_MANUAL: ${{ inputs.allow_missing_manual }}
+        run: .\scripts\build-windows.ps1 -Package -AllowMissingManual:($env:ALLOW_MISSING_MANUAL -eq 'true')
+
+      - name: Validate VST3
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip -OutFile pluginval.zip
+          Expand-Archive pluginval.zip -DestinationPath pluginval
+          foreach ($name in @("Syd Drums.vst3", "Syd Drums Single.vst3")) {
+              $vst3 = Get-ChildItem -Directory -Recurse dist -Filter $name | Select-Object -First 1
+              if (-not $vst3) { throw "$name is not in dist" }
+              # pluginval is a GUI program: PowerShell only waits for it with Start-Process -Wait
+              $p = Start-Process -FilePath .\pluginval\pluginval.exe -Wait -PassThru -NoNewWindow -ArgumentList `
+                  "--strictness-level", "10", "--validate-in-process", "--output-dir", "pluginval-log", "`"$($vst3.FullName)`""
+              if ($p.ExitCode -ne 0) { throw "pluginval failed on $name with exit code $($p.ExitCode)" }
+          }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pluginval-log
+          path: pluginval-log
+          if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: syd-drums-windows
+          path: dist/Syd-Drums-*-Windows.zip

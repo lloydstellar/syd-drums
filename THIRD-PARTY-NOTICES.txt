@@ -3,7 +3,8 @@ SYD DRUMS - THIRD-PARTY NOTICES
 
 Syd Drums and Syd Drums Single are licensed under the GNU Affero General Public
 License v3 (LICENSE). They contain code and fonts from the projects below. Their
-copyright notices and licences follow.
+copyright notices and licences follow, and at the end the sources of the
+built-in presets.
 
 
 ----------------------------------------------------------------------------
@@ -1334,3 +1335,32 @@ DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
 THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+
+----------------------------------------------------------------------------
+libcurl (Linux only, not included)
+https for the update check
+----------------------------------------------------------------------------
+
+On Linux the update check uses the libcurl library of your system when it
+runs. Syd Drums does not contain libcurl and does not need it to load; without
+it the update check finds nothing. libcurl is made by Daniel Stenberg and many
+contributors and is licensed under the curl licence:
+https://curl.se/docs/copyright.html
+
+
+----------------------------------------------------------------------------
+Built-in presets
+FACTORY and TECHNO/ELECTRO banks, channel presets and sound library
+----------------------------------------------------------------------------
+
+FACTORY holds the 200 programs of the Nord Drum 2 factory banks version 2.16
+(Kits1, Kits2, Tuned and Fantasy), which Clavia DMI AB publishes for free on
+nordkeyboards.com. TECHNO/ELECTRO holds kits from two free artist banks on the
+same site: the bank by Andreas Tilliander and the bank by Boska. The channel
+presets and the sound library are single channels taken from these programs.
+Only the sound settings are used; the kit names are our own. Thanks to Clavia,
+Andreas Tilliander and Boska for sharing their sounds.
+
+Nord and Nord Drum are names of Clavia DMI AB. Syd Drums is not affiliated
+with Clavia DMI AB, Andreas Tilliander or Boska.

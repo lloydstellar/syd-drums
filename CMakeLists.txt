@@ -1,5 +1,10 @@
 cmake_minimum_required(VERSION 3.25)
 
+# before project(), so the compiler flags pick it up (as in Thrift Store FM)
+if(APPLE)
+    set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
+endif()
+
 project(SydDrums VERSION 0.0.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)

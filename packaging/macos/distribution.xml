@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<installer-gui-script minSpecVersion="2">
+    <title>Syd Drums @VERSION@</title>
+    <license file="LICENSE.txt"/>
+    <options customize="allow" require-scripts="false" hostArchitectures="arm64,x86_64"/>
+    <domains enable_localSystem="true"/>
+    <choices-outline>
+        <line choice="syddrums-vst3"/>
+        <line choice="syddrums-au"/>
+        <line choice="syddrums-app"/>
+        <line choice="syddrumssingle-vst3"/>
+        <line choice="syddrumssingle-au"/>
+        <line choice="syddrumssingle-app"/>
+    </choices-outline>
+    <choice id="syddrums-vst3" title="Syd Drums VST3" description="Installs Syd Drums.vst3 in /Library/Audio/Plug-Ins/VST3.">
+        <pkg-ref id="com.lloydstellar.syddrums.vst3"/>
+    </choice>
+    <choice id="syddrums-au" title="Syd Drums Audio Unit" description="Installs Syd Drums.component in /Library/Audio/Plug-Ins/Components (Logic Pro, GarageBand, Ableton Live and others).">
+        <pkg-ref id="com.lloydstellar.syddrums.au"/>
+    </choice>
+    <choice id="syddrums-app" title="Syd Drums app" description="Installs Syd Drums.app in /Applications, to play without a DAW.">
+        <pkg-ref id="com.lloydstellar.syddrums.app"/>
+    </choice>
+    <choice id="syddrumssingle-vst3" title="Syd Drums Single VST3" description="Installs Syd Drums Single.vst3 (one drum channel per instance) in /Library/Audio/Plug-Ins/VST3.">
+        <pkg-ref id="com.lloydstellar.syddrumssingle.vst3"/>
+    </choice>
+    <choice id="syddrumssingle-au" title="Syd Drums Single Audio Unit" description="Installs Syd Drums Single.component (one drum channel per instance) in /Library/Audio/Plug-Ins/Components.">
+        <pkg-ref id="com.lloydstellar.syddrumssingle.au"/>
+    </choice>
+    <choice id="syddrumssingle-app" title="Syd Drums Single app" description="Installs Syd Drums Single.app in /Applications.">
+        <pkg-ref id="com.lloydstellar.syddrumssingle.app"/>
+    </choice>
+    <pkg-ref id="com.lloydstellar.syddrums.vst3">syddrums.vst3.pkg</pkg-ref>
+    <pkg-ref id="com.lloydstellar.syddrums.au">syddrums.au.pkg</pkg-ref>
+    <pkg-ref id="com.lloydstellar.syddrums.app">syddrums.app.pkg</pkg-ref>
+    <pkg-ref id="com.lloydstellar.syddrumssingle.vst3">syddrumssingle.vst3.pkg</pkg-ref>
+    <pkg-ref id="com.lloydstellar.syddrumssingle.au">syddrumssingle.au.pkg</pkg-ref>
+    <pkg-ref id="com.lloydstellar.syddrumssingle.app">syddrumssingle.app.pkg</pkg-ref>
+</installer-gui-script>

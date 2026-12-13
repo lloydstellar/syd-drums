@@ -1,0 +1,95 @@
+# macOS build and release package (decision 16): VST3, AU and standalone app of
+# Syd Drums and Syd Drums Single, universal (arm64 + x86_64), in a .pkg
+# installer. Started by hand only (Actions > macOS build > Run workflow).
+name: macOS build
+
+on:
+  workflow_dispatch:
+    inputs:
+      allow_missing_manual:
+        description: "Test run: package without the manual PDF"
+        type: boolean
+        default: false
+
+# no update checks from test runs (github.com/lloydstellar/update-check)
+env:
+  LLOYDSTELLAR_NO_UPDATE_CHECK: "1"
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the manual
+        env:
+          ALLOW_MISSING_MANUAL: ${{ inputs.allow_missing_manual }}
+        run: |
+          if [ ! -f docs/manual/Syd-Drums-Manual.pdf ]; then
+            if [ "$ALLOW_MISSING_MANUAL" = "true" ]; then
+              echo "::warning::docs/manual/Syd-Drums-Manual.pdf does not exist; this package is for testing only"
+            else
+              echo "::error::docs/manual/Syd-Drums-Manual.pdf does not exist. Build the manual first, or start the workflow with the test option."
+              exit 1
+            fi
+          fi
+
+      - name: Configure
+        run: cmake -S . -B build -G Xcode -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DSYD_BUILD_PLUGIN=ON
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Check the bundles
+        run: |
+          for p in "SydDrums:Syd Drums" "SydDrumsSingle:Syd Drums Single"; do
+            art="build/${p%%:*}_artefacts/Release"
+            name=${p#*:}
+            # both architectures in every binary
+            for bin in "$art/VST3/$name.vst3/Contents/MacOS/$name" \
+                       "$art/AU/$name.component/Contents/MacOS/$name" \
+                       "$art/Standalone/$name.app/Contents/MacOS/$name"; do
+              archs=$(lipo -archs "$bin")
+              echo "$bin: $archs"
+              case "$archs" in *arm64*x86_64*|*x86_64*arm64*) ;; *) echo "::error::$bin is not universal"; exit 1 ;; esac
+            done
+            # Logic sandboxes AUs on Apple Silicon: the update check needs network.client
+            plutil -p "$art/AU/$name.component/Contents/Info.plist" | grep -E '"network.client" => (1|true)'
+          done
+
+      - name: Package
+        run: |
+          VERSION=$(sed -n 's/^project(SydDrums VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          DIR="dist/Syd Drums $VERSION"
+          packaging/macos/make-pkg.sh build "$VERSION" "$DIR"
+          cp packaging/INSTALL.txt THIRD-PARTY-NOTICES.txt "$DIR/"
+          cp LICENSE "$DIR/LICENSE.txt"
+          if [ -f docs/manual/Syd-Drums-Manual.pdf ]; then cp docs/manual/Syd-Drums-Manual.pdf "$DIR/"; fi
+          echo "PKG=$DIR/Syd-Drums-$VERSION-macOS.pkg" >> "$GITHUB_ENV"
+          cd dist
+          zip -r -X "$GITHUB_WORKSPACE/Syd-Drums-$VERSION-macOS.zip" "Syd Drums $VERSION"
+
+      # install the package as a user would and validate the installed, ad-hoc
+      # signed Audio Units
+      - name: Install and validate AU
+        run: |
+          sudo installer -pkg "$PKG" -target /
+          for f in "VST3/Syd Drums.vst3" "VST3/Syd Drums Single.vst3" \
+                   "Components/Syd Drums.component" "Components/Syd Drums Single.component"; do
+            test -d "/Library/Audio/Plug-Ins/$f" || { echo "::error::$f was not installed"; exit 1; }
+            codesign --verify --deep --strict "/Library/Audio/Plug-Ins/$f"
+          done
+          test -d "/Applications/Syd Drums.app"
+          test -d "/Applications/Syd Drums Single.app"
+          killall -9 AudioComponentRegistrar || true
+          auval -a | grep -i "Lstl" || true
+          auval -v aumu Sdrm Lstl
+          auval -v aumu Sdrs Lstl
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: syd-drums-macos
+          path: Syd-Drums-*-macOS.zip

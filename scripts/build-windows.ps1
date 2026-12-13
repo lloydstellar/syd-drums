@@ -6,17 +6,31 @@
 #   .\scripts\build-windows.ps1 -Install     # also copy the VST3 plugins to the user's VST3 folder
 #   .\scripts\build-windows.ps1 -Validate    # also run pluginval on the VST3 plugins
 #   .\scripts\build-windows.ps1 -Package     # also make dist\Syd-Drums-<version>-Windows.zip
+#   .\scripts\build-windows.ps1 -Package -AllowMissingManual   # test package without the manual PDF
 
 param(
     [switch]$Install,
     [switch]$Validate,
     [switch]$Package,
+    [switch]$AllowMissingManual,
     [string]$Config = "Release"
 )
 
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $build = Join-Path $root "out\windows"   # out\ is ignored by git
+$manual = Join-Path $root "docs\manual\Syd-Drums-Manual.pdf"
+
+# check the files that go into the package before the long build
+if ($Package) {
+    foreach ($f in @("packaging\INSTALL.txt", "THIRD-PARTY-NOTICES.txt", "LICENSE")) {
+        if (-not (Test-Path (Join-Path $root $f))) { throw "$f is missing" }
+    }
+    if (-not (Test-Path $manual)) {
+        if ($AllowMissingManual) { Write-Warning "The manual PDF does not exist; this package is for testing only" }
+        else { throw "docs\manual\Syd-Drums-Manual.pdf does not exist. Build the manual first, or pass -AllowMissingManual for a test package without it." }
+    }
+}
 
 cmake -S $root -B $build -A x64 -DSYD_BUILD_PLUGIN=ON
 if ($LASTEXITCODE -ne 0) { throw "CMake configure failed" }
@@ -72,18 +86,12 @@ if ($Package) {
         Copy-Item (Join-Path $build "$($p.Target)_artefacts\$Config\Standalone\$($p.Name).exe") $dir
     }
     # text files with Windows line endings, so every editor shows them right
-    $texts = @{ "LICENSE" = "LICENSE.txt" }
-    foreach ($extra in @("packaging\INSTALL.txt", "packaging\THIRD-PARTY-NOTICES.txt")) {
-        if (Test-Path (Join-Path $root $extra)) { $texts[$extra] = Split-Path -Leaf $extra }
-        else { Write-Warning "$extra does not exist yet; the package is not ready for release" }
-    }
+    $texts = @{ "packaging\INSTALL.txt" = "INSTALL.txt"; "THIRD-PARTY-NOTICES.txt" = "THIRD-PARTY-NOTICES.txt"; "LICENSE" = "LICENSE.txt" }
     foreach ($src in $texts.Keys) {
         $text = [IO.File]::ReadAllText((Join-Path $root $src)) -replace "`r?`n", "`r`n"
         [IO.File]::WriteAllText((Join-Path $dir $texts[$src]), $text, (New-Object Text.UTF8Encoding $false))
     }
-    $manual = Join-Path $root "docs\manual\Syd Drums Manual.pdf"
     if (Test-Path $manual) { Copy-Item $manual $dir }
-    else { Write-Warning "The manual PDF does not exist yet" }
 
     $zip = Join-Path $dist "Syd-Drums-$version-Windows.zip"
     if (Test-Path $zip) { Remove-Item -Force $zip }

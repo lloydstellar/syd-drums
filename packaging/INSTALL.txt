@@ -1,0 +1,155 @@
+SYD DRUMS - INSTALLATION
+========================
+
+Syd Drums is a free, open-source drum synthesizer by Lloyd Stellar. It comes
+as two plug-ins built from the same code:
+
+  Syd Drums         six drum channels in one instance, with a stereo main
+                    output and six optional stereo outputs
+  Syd Drums Single  one drum channel per instance, with a short parameter
+                    list (37 parameters) that fits on a controller
+
+Both come as a VST3 plug-in, an Audio Unit (macOS), an LV2 plug-in (Linux)
+and a standalone app. The full manual is in "Syd-Drums-Manual.pdf".
+
+Downloads: https://lloydstellar.nl/syd-drums.html
+Source code: https://github.com/lloydstellar/syd-drums
+
+
+macOS (11 Big Sur or newer, Apple Silicon and Intel)
+----------------------------------------------------
+
+The installer is Syd-Drums-<version>-macOS.pkg.
+
+The package is not signed with an Apple Developer ID and not notarized by
+Apple. That costs money every year, and this is a free project. macOS
+therefore blocks the installer the first time. You can allow it once:
+
+  1. Double-click the .pkg file. macOS says it was not opened, because
+     Apple could not check it for malicious software. Click "Done" (on
+     older macOS versions: "OK"). Do not move it to the Bin.
+  2. Open the Apple menu > System Settings > Privacy & Security. On macOS
+     11 and 12 this is System Preferences > Security & Privacy > General.
+  3. Scroll down to "Security". You will see a line saying that
+     "Syd-Drums-<version>-macOS.pkg" was blocked. Click "Open Anyway".
+     This button stays there for about an hour after step 1; if it is
+     gone, do step 1 again.
+  4. Enter your login password and click "Open Anyway" once more.
+  5. The installer starts. Follow the steps. Under "Customise" you can
+     leave out any of the six parts: the VST3, the Audio Unit and the app,
+     each for Syd Drums and for Syd Drums Single.
+
+The right-click > Open trick from older macOS versions no longer works from
+macOS 15 (Sequoia) on. Use the steps above.
+
+Using Terminal instead: this removes the "downloaded from the internet" mark
+from the file, after which a double-click opens the installer without the
+warning. Change the path if the file is not in Downloads.
+
+  xattr -d com.apple.quarantine ~/Downloads/Syd-Drums-*-macOS.pkg
+
+Only do this with a file you downloaded from lloydstellar.nl.
+
+Where the files go:
+
+  VST3          /Library/Audio/Plug-Ins/VST3/Syd Drums.vst3
+                /Library/Audio/Plug-Ins/VST3/Syd Drums Single.vst3
+  Audio Unit    /Library/Audio/Plug-Ins/Components/Syd Drums.component
+                /Library/Audio/Plug-Ins/Components/Syd Drums Single.component
+  Standalone    /Applications/Syd Drums.app
+                /Applications/Syd Drums Single.app
+
+After installing, let your DAW scan for new plug-ins:
+
+  Ableton Live  Settings > Plug-Ins: switch on "Use Audio Units v2" and/or
+                "Use VST3 Plug-in System Folders", then click "Rescan".
+  Logic Pro     Syd Drums appears under AU Instruments > Lloyd Stellar. If
+                it does not, restart your Mac once, or open the Plug-in
+                Manager (Logic Pro > Settings > Plug-in Manager) and click
+                "Reset & Rescan Selection".
+
+To uninstall, delete the files listed above.
+
+
+Windows 10 and 11 (64-bit)
+--------------------------
+
+First unpack the zip: right-click it and choose "Extract All".
+
+VST3: copy the folders "Syd Drums.vst3" and "Syd Drums Single.vst3" to
+
+  C:\Program Files\Common Files\VST3
+
+Windows asks for administrator permission; click "Continue". Then rescan
+plug-ins in your DAW. You can leave out Syd Drums Single if you don't need
+it.
+
+Standalone: "Syd Drums.exe" and "Syd Drums Single.exe" play without a DAW.
+Put them anywhere you like, for example in C:\Program Files\Syd Drums.
+Windows may warn about an unknown publisher the first time ("Windows
+protected your PC"). Click "More info" and then "Run anyway".
+
+To uninstall, delete the two .vst3 folders and the .exe files.
+
+
+Linux (64-bit x86, glibc 2.35 or newer: Ubuntu 22.04, Debian 12, Fedora 36
+and later)
+--------------------------------------------------------------------------
+
+Unpack the archive and copy the plug-ins to the folders in your home
+directory:
+
+  mkdir -p ~/.vst3 ~/.lv2
+  cp -r "Syd Drums.vst3" "Syd Drums Single.vst3" ~/.vst3/
+  cp -r "Syd Drums.lv2" "Syd Drums Single.lv2" ~/.lv2/
+
+Then rescan plug-ins in your DAW (Bitwig, Reaper, Ardour and others).
+
+"Syd Drums" and "Syd Drums Single" are the standalone apps. They need ALSA
+or JACK; start them from a file manager or with ./"Syd Drums".
+
+To uninstall, delete the four folders you copied.
+
+
+Your own kits
+-------------
+
+Kits you save in the USER bank are kept in one file, shared by all your
+projects and by both plug-ins. Back it up together with your music:
+
+  macOS    ~/Library/Application Support/Lloyd Stellar/Syd Drums/User Bank.json
+  Windows  %APPDATA%\Lloyd Stellar\Syd Drums\User Bank.json
+  Linux    ~/.config/Lloyd Stellar/Syd Drums/User Bank.json
+
+The same folder holds Interface.settings, with your interface settings
+such as the window size and the colour theme. Uninstalling the plug-ins does not delete these
+files.
+
+
+Updates
+-------
+
+When you open the plug-in's window, it asks lloydstellar.nl at most once a
+day whether there is a newer version. If there is, an UPDATE notice appears
+next to MENU at the top of the window; click it to go to the download page.
+Nothing is downloaded or installed by itself, the request carries no
+information about you or your music, and the website does not log it.
+Details: https://github.com/lloydstellar/update-check
+
+To turn it off, open MENU and untick "Check for updates". That setting
+counts for all Lloyd Stellar plug-ins.
+
+
+License
+-------
+
+Syd Drums is free software under the GNU Affero General Public License v3
+(LICENSE.txt). The source code is at https://github.com/lloydstellar/syd-drums.
+The code and fonts from other projects, with their licences, and the sources
+of the built-in presets are listed in THIRD-PARTY-NOTICES.txt.
+
+The FACTORY presets come from the free Nord Drum 2 factory banks by Clavia
+DMI AB, and the TECHNO/ELECTRO kits from the free artist banks by Andreas
+Tilliander and Boska. Nord and Nord Drum are names of Clavia DMI AB. Syd
+Drums is not made, endorsed or supported by Clavia DMI AB, Andreas
+Tilliander or Boska.
