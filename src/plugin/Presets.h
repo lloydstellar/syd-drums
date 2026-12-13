@@ -33,10 +33,31 @@ struct ChannelPreset
     int velocityCurve = 0;
 };
 
+// One sound of the sound library (the SOUNDS list of the preset browser): a channel preset or
+// one channel of a built-in kit. sounds.json lists where each distinct sound occurs; the first
+// place this build has is used, so removing a bank file removes its sounds (docs/presets.md).
+struct Sound
+{
+    juce::String title;       // the channel name in its kit ("TOM HI"), or the channel preset's name
+    juce::String kit;         // the kit it comes from; empty for a channel preset
+    juce::String bank;        // "FACTORY", "TECHNO/ELECTRO", "USER"; empty for a channel preset
+    juce::String role;        // KICK, SNARE, ... (soundRoles())
+    juce::String channelName; // the name the channel takes when the sound is loaded
+    syd::ChannelParams params;
+    int velocityCurve = 0;
+    int preset = -1; // index in channelPresets(), or -1
+
+    juce::String name() const; // "TOM HI · ARENA TOMS", or the channel preset's name
+};
+
 namespace presets
 {
 // Parsed once, on first use. Read-only afterwards, so any thread may read them.
 const std::vector<KitBank>& kitBanks(); // in list order; USER follows them in the interface
 const std::vector<ChannelPreset>& channelPresets();
 std::vector<juce::String> channelCategories(); // in the order they first appear
+const std::vector<Sound>& sounds();            // the built-in sound library, in list order
+const std::vector<juce::String>& soundRoles(); // KICK, SNARE, CLAP, HAT, ... in list order
+// The role a channel name stands for ("TOM HI" -> TOM, "HAT CL 2" -> HAT), or empty.
+juce::String roleOfName(const juce::String& channelName);
 } // namespace presets

@@ -102,6 +102,7 @@ if(SYD_BUILD_PLUGIN)
         src/plugin/Presets.cpp
         src/plugin/Randomizer.cpp
         src/plugin/UserBank.cpp
+        src/plugin/ui/Browser.cpp
         src/plugin/ui/Controls.cpp
         src/plugin/ui/Drawings.cpp
         src/plugin/ui/Pages.cpp
@@ -113,7 +114,8 @@ if(SYD_BUILD_PLUGIN)
     juce_add_binary_data(syd_preset_data SOURCES
         src/plugin/presets/factory.json
         src/plugin/presets/techno-electro.json
-        src/plugin/presets/channels.json)
+        src/plugin/presets/channels.json
+        src/plugin/presets/sounds.json)
     set_target_properties(syd_preset_data PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
     # Interface fonts (SIL Open Font License, THIRD-PARTY-NOTICES.txt) and the logo (decision 9).

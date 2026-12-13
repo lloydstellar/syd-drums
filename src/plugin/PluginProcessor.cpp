@@ -68,7 +68,56 @@ struct SetupRange
     int lo, hi;
 };
 constexpr SetupRange kSetupRange[] = { { 0, 127 }, { 0, 5 }, { 0, 1 }, { 1, 16 }, { 0, 6 } };
+
+// Preview timing at the engine rate (38,085.9375 Hz).
+constexpr int64_t kPreviewSpacing = 6855;     // 180 ms between the channels of a kit preview
+constexpr int kPreviewVelocity = 100;
+constexpr float kPreviewFadeStep = 1.0f / 256.0f; // a fade-out of about 7 ms
+constexpr int32_t kPreviewQuiet = 1 << 15;    // below -96 dBFS counts as silence
+constexpr int kPreviewQuietFrames = 9521;     // 0.25 s of silence ends a preview
+constexpr int64_t kPreviewMaxTail = 380859;   // and 10 s after its last hit it fades out anyway
 } // namespace
+
+// One preview: an engine of its own with the sound or kit, and where it is in its hits.
+// Built on the message thread; owned by the audio thread from the moment it takes it.
+struct PluginProcessor::PreviewVoice
+{
+    syd::EngineBridge engine;
+    int hits = 1;         // channels 1..hits are played in turn
+    int64_t start = -1;   // engine frame of the first hit (audio thread)
+    int next = 0;         // next channel to hit
+    int quiet = 0;        // frames of silence since the last hit
+    int64_t tail = 0;     // frames since the last hit
+    int master = -1;      // Master Level applied
+    float gain = 1.0f, fade = 0.0f; // fade: gain taken off per frame while fading out
+    bool done = false;
+
+    void fadeOut() { fade = kPreviewFadeStep; }
+
+    void render(int64_t frame, float& left, float& right)
+    {
+        while (next < hits && frame >= start + int64_t(next) * kPreviewSpacing)
+            engine.noteOn(next++, kPreviewVelocity);
+        syd::FrameOutput out;
+        engine.renderFrame(out);
+        constexpr float scale = 1.0f / 2147483648.0f;
+        left += float(out[0][0]) * scale * gain;
+        right += float(out[0][1]) * scale * gain;
+        if (fade > 0.0f && (gain -= fade) <= 0.0f)
+        {
+            gain = 0.0f;
+            done = true;
+        }
+        if (next < hits)
+            return;
+        const bool silent = std::abs(out[0][0]) < kPreviewQuiet && std::abs(out[0][1]) < kPreviewQuiet && !engine.echoPending();
+        quiet = silent ? quiet + 1 : 0;
+        if (quiet >= kPreviewQuietFrames)
+            done = true;
+        if (++tail > kPreviewMaxTail)
+            fadeOut();
+    }
+};
 
 PluginProcessor::PluginProcessor()
     : AudioProcessor(makeBuses()),
@@ -117,7 +166,16 @@ PluginProcessor::PluginProcessor()
     processorLayoutsChanged();
 }
 
-PluginProcessor::~PluginProcessor() = default;
+PluginProcessor::~PluginProcessor()
+{
+    delete previewIncoming_.exchange(nullptr);
+    for (auto*& v : previewVoices_)
+    {
+        delete v;
+        v = nullptr;
+    }
+    collectPreviews();
+}
 
 // Stereo main output plus six optional stereo outputs (decision 17); Syd Drums Single has the
 // main output only.
@@ -219,6 +277,13 @@ void PluginProcessor::prepareToPlay(double sampleRate, int)
     queueHead_ = queueTail_ = 0;
     freshEngine_ = true;
     busHold_.fill(0);
+    // the audio thread is stopped here: previews that were playing end now
+    for (auto*& v : previewVoices_)
+    {
+        delete v;
+        v = nullptr;
+    }
+    previewPlaying_ = previewIncoming_.load() != nullptr;
     processorLayoutsChanged();
 }
 
@@ -316,6 +381,13 @@ void PluginProcessor::renderFrame()
     }
 
     bridge_.renderFrame(frame_, taps_);
+    // the preview, added after the meters and before the resampler; nothing at all without one
+    float previewL = 0.0f, previewR = 0.0f;
+    const bool preview = previewVoices_[0] != nullptr || previewVoices_[1] != nullptr;
+    if (preview)
+        for (auto* p : previewVoices_)
+            if (p != nullptr && !p->done)
+                p->render(f, previewL, previewR);
     for (int ch = 0; ch < kChannels; ++ch)
         chPeakRun_[size_t(ch)] = std::max(chPeakRun_[size_t(ch)], std::abs(int64_t(taps_.eq[size_t(ch)])));
     for (int b = 0; b < kOutputBuses; ++b)
@@ -333,6 +405,11 @@ void PluginProcessor::renderFrame()
     {
         v[size_t(2 * b)] = float(frame_[size_t(b)][0]) * scale;
         v[size_t(2 * b + 1)] = float(frame_[size_t(b)][1]) * scale;
+    }
+    if (preview)
+    {
+        v[0] += previewL;
+        v[1] += previewR;
     }
     resampler_.push(v.data());
 }
@@ -369,6 +446,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
                 tempoValid = true;
             }
     bridge_.setHostTempo(bpm, tempoValid);
+    previewBlock(blockFrame, bpm, tempoValid);
 
     // Auditions from the editor start with the block.
     for (int ch = 0; ch < kChannels; ++ch)
@@ -464,6 +542,118 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     clipRun_ = false;
 }
 
+void PluginProcessor::previewBlock(int64_t blockFrame, double bpm, bool tempoValid)
+{
+    if (previewStop_.exchange(false))
+        for (auto* v : previewVoices_)
+            if (v != nullptr)
+                v->fadeOut();
+    // A new preview starts at this block's first frame; what plays fades out. With both slots
+    // taken (a fade still running) it waits a block.
+    const int free = previewVoices_[0] == nullptr ? 0 : previewVoices_[1] == nullptr ? 1 : -1;
+    if (free >= 0)
+        if (auto* v = previewIncoming_.exchange(nullptr))
+        {
+            for (auto* o : previewVoices_)
+                if (o != nullptr)
+                    o->fadeOut();
+            v->start = blockFrame;
+            previewVoices_[size_t(free)] = v;
+        }
+    const int master = juce::jlimit(0, 127, globalValue(syd::host::kMasterLevel));
+    bool playing = previewIncoming_.load() != nullptr;
+    for (auto*& v : previewVoices_)
+    {
+        if (v == nullptr)
+            continue;
+        if (v->done)
+        {
+            // hand it back to the message thread to be freed; if every slot is full it waits
+            for (auto& r : previewRetired_)
+                if (r.load() == nullptr)
+                {
+                    r.store(v);
+                    v = nullptr;
+                    break;
+                }
+            continue;
+        }
+        if (v->master != master)
+            v->engine.setMasterLevel(v->master = master);
+        v->engine.setHostTempo(bpm, tempoValid);
+        playing = true;
+    }
+    previewPlaying_ = playing;
+}
+
+int PluginProcessor::globalValue(int target) const
+{
+    for (const auto& hp : hostParams_)
+        if (hp.ch < 0 && hp.target == target)
+            return juce::roundToInt(hp.raw->load());
+    return 0;
+}
+
+PluginProcessor::PreviewVoice* PluginProcessor::makePreview(int hits) const
+{
+    auto* v = new PreviewVoice();
+    v->hits = hits;
+    auto& e = v->engine;
+    v->master = juce::jlimit(0, 127, globalValue(syd::host::kMasterLevel));
+    e.setMasterLevel(v->master);
+    if (!kSingle)
+        e.setIndependentNoise(globalValue(syd::host::kIndependentNoise) != 0);
+    e.setEchoSync(globalValue(syd::host::kEchoSync) != 0);
+    e.setEchoDivision(globalValue(syd::host::kEchoDivision));
+    e.setEchoTempo(globalValue(syd::host::kEchoTempo));
+    return v;
+}
+
+void PluginProcessor::publishPreview(PreviewVoice* v)
+{
+    v->engine.finishWaveSwitches(); // nothing sounds yet: the waves are selected at once
+    collectPreviews();
+    delete previewIncoming_.exchange(v); // one the audio thread never took
+    previewPlaying_ = true;
+}
+
+void PluginProcessor::previewSound(const syd::ChannelParams& sound, int velocityCurve)
+{
+    auto* v = makePreview(1);
+    for (const auto& info : syd::paramTable())
+        if (info.id != syd::Param::EchoBpm)
+            v->engine.setParam(0, info.id, sound[info.id]);
+    v->engine.setVelocityCurve(0, velocityCurve);
+    publishPreview(v);
+}
+
+void PluginProcessor::previewKit(const Kit& kit)
+{
+    auto* v = makePreview(kChannels);
+    for (int ch = 0; ch < kChannels; ++ch)
+    {
+        for (const auto& info : syd::paramTable())
+            if (info.id != syd::Param::EchoBpm)
+                v->engine.setParam(ch, info.id, kit.channels[size_t(ch)][info.id]);
+        v->engine.setVelocityCurve(ch, kit.velocityCurve[size_t(ch)]);
+    }
+    v->engine.setEchoTempo(kit.echoTempo);
+    publishPreview(v);
+}
+
+void PluginProcessor::stopPreview()
+{
+    delete previewIncoming_.exchange(nullptr);
+    previewStop_ = true;
+    collectPreviews();
+}
+
+void PluginProcessor::collectPreviews()
+{
+    for (auto& r : previewRetired_)
+        delete r.exchange(nullptr);
+}
+
 void PluginProcessor::audition(int ch)
 {
     if (ch >= 0 && ch < kChannels)
@@ -490,6 +680,7 @@ PluginProcessor::Snapshot PluginProcessor::snapshot() const
         s.velocityCurve[size_t(ch)] = setup(kVelocityCurve, ch);
     s.kitName = kitName_;
     s.channelNames = channelNames_;
+    s.presetRef = presetRef_;
     return s;
 }
 
@@ -504,6 +695,7 @@ void PluginProcessor::restore(const Snapshot& s)
         setSetup(kVelocityCurve, ch, s.velocityCurve[size_t(ch)]);
     kitName_ = s.kitName;
     channelNames_ = s.channelNames;
+    presetRef_ = s.presetRef;
     endStateChange();
     updateHostDisplay(ChangeDetails().withNonParameterStateChanged(true));
 }
@@ -623,6 +815,13 @@ Kit PluginProcessor::currentKit() const
 
 juce::String PluginProcessor::kitName() const { return kitName_; }
 
+void PluginProcessor::markRandomKit()
+{
+    kitName_ = kRandomKitName;
+    presetRef_.random = true;
+    updateHostDisplay(ChangeDetails().withNonParameterStateChanged(true));
+}
+
 juce::String PluginProcessor::channelName(int ch) const
 {
     return ch >= 0 && ch < kChannels ? channelNames_[size_t(ch)] : juce::String();
@@ -649,6 +848,8 @@ void PluginProcessor::getStateInformation(juce::MemoryBlock& destData)
         state.setProperty("presetBank", presetRef_.bank, nullptr);
         state.setProperty("presetIndex", presetRef_.index, nullptr);
     }
+    if (presetRef_.random)
+        state.setProperty("presetRandom", 1, nullptr);
 
     juce::ValueTree setupTree("SETUP");
     setupTree.setProperty("midiChannel", midiChannel_.load(), nullptr);
@@ -683,9 +884,11 @@ void PluginProcessor::setStateInformation(const void* data, int sizeInBytes)
     const auto name = tree.getProperty("kitName", Kit::kInitName).toString();
     tree.removeProperty("kitName", nullptr);
     tree.removeProperty("stateVersion", nullptr);
-    const PresetRef ref { int(tree.getProperty("presetBank", -1)), int(tree.getProperty("presetIndex", -1)) };
+    const PresetRef ref { int(tree.getProperty("presetBank", -1)), int(tree.getProperty("presetIndex", -1)),
+                          int(tree.getProperty("presetRandom", 0)) != 0 };
     tree.removeProperty("presetBank", nullptr);
     tree.removeProperty("presetIndex", nullptr);
+    tree.removeProperty("presetRandom", nullptr);
 
     beginStateChange();
     params.replaceState(tree);

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "PluginProcessor.h"
+#include "ui/Browser.h"
 #include "ui/Pages.h"
 #include "ui/Theme.h"
 
@@ -38,29 +39,36 @@ public:
     void showPage(int page);
     int page() const { return page_; }
 
+    // The preset browser (ui/Browser.h) over the page: tab 0 = KITS, 1 = SOUNDS; ch: the channel
+    // SOUNDS loads into.
+    void openBrowser(int tab, int ch);
+    void closeBrowser();
+    bool browserOpen() const;
+
+    // RANDOM KIT (decision 12): a new sound on every channel, one undo step; the kit is then
+    // called "RANDOM KIT". Public for the tools.
+    void randomKit();
+
     // For the snapshot tool: lit hit lights and meters, and optionally a hovered control with
-    // its tooltip.
-    void snapshotDemo(bool hover);
+    // its tooltip. browserEntry >= 0: the browser's cursor on that entry.
+    void snapshotDemo(bool hover, int browserEntry = -1);
 
 private:
     class Content;
 
     void timerCallback() override;
     void showMainMenu(juce::Component* target);
-    void showPresetMenu(juce::Component* target);
     void showChannelMenu(int ch, juce::Component* target);
-    void showChannelPresetMenu(int ch, juce::Component* target);
-    juce::PopupMenu channelPresetItems(int ch);
+    void toggleBrowser();
     void stepPreset(int delta);
     void loadBankKit(int bank, int index);
-    void loadChannelPreset(int ch, int index);
+    void loadSound(const Sound& sound, int ch, int builtInIndex);
     juce::String presetName() const;
     juce::String presetPosition() const;
     bool presetChanged() const;
     void chooseImportFile();
     void saveToUserBank();
     void randomChannel(int ch);
-    void randomKit();
     void copyChannel(int ch);
     void pasteChannel(int ch);
     void renameChannel(int ch); // opens the name entry on the KIT column or channel page

@@ -12,6 +12,8 @@ The original programs have no names, only bank and program numbers. Every kit go
 
 The **channel presets** are single channels taken from the programs of both banks, grouped by type: kick, snare, clap, hats (including cymbals), toms and percussion. None of them uses the echo, because the echo tempo belongs to the kit and would change with whatever kit is loaded.
 
+The **sound library** is the SOUNDS list of the preset browser: every channel preset plus every channel of every FACTORY and TECHNO/ELECTRO kit, so any single sound of any kit can be heard and loaded into one channel. A sound that occurs more than once (all stored values equal) is listed once. The list is grouped by role, the same role the script gives each kit channel (KICK, SNARE, CLAP, HAT, CYMBAL, TOM, RIM, PERC, BELL, ZAP, SHAKER, NOISE, FX); a sound from a kit is shown as its channel name and the kit, for example "KICK · PUNCHY STUDIO". The credits are those of the kit it comes from. Sounds taken from a kit keep their echo settings, so they echo at the tempo of the kit they are loaded into. The browser also lists the channels of the kits in your USER bank.
+
 ## What was changed
 
 The sound settings are exactly those of the original programs. The only conversions are the ones every imported `.nd2p` program gets (parameters.md 7.3): channel 1's echo tempo becomes the kit's Echo Tempo, and the velocity curves are set to LIN, because the original programs don't store one. Like any kit, a preset doesn't touch the MIDI notes, outputs, mute and solo, Master Level, Echo Sync or Echo Division.
@@ -26,7 +28,7 @@ The Tilliander bank has 40 programs. Programs 31 to 44 repeat programs 1 to 14: 
 
 ## Files
 
-The banks are JSON files in `src/plugin/presets/`, in the same format as a slot of the USER bank (`src/plugin/Kit.cpp`): a name, a category, the echo tempo and six channels, each with its channel name and the parameter keys of parameters.md 5.2. `factory.json` is FACTORY, `techno-electro.json` is TECHNO/ELECTRO and `channels.json` holds the channel presets. A script in the research repository generates them, together with the tables below, from the decoded original banks; don't edit them by hand.
+The banks are JSON files in `src/plugin/presets/`, in the same format as a slot of the USER bank (`src/plugin/Kit.cpp`): a name, a category, the echo tempo and six channels, each with its channel name and the parameter keys of parameters.md 5.2. `factory.json` is FACTORY, `techno-electro.json` is TECHNO/ELECTRO, `channels.json` holds the channel presets and `sounds.json` the sound library. The sound library stores no sound values, only where each sound occurs (a channel preset, or a bank, kit and channel); the plugin takes the first place it has, so removing a bank file also removes its sounds from the list. A script in the research repository generates them, together with the tables below, from the decoded original banks; don't edit them by hand.
 
 Each bank is a separate file that names itself and its place in the list. To remove a bank from the plugins, delete its file and its line in `juce_add_binary_data` in `CMakeLists.txt`; no code needs to change.
 
@@ -246,21 +248,21 @@ Nord and Nord Drum are names of Clavia DMI AB. Syd Drums is not affiliated with 
 <!-- BEGIN GENERATED techno-electro -->
 | # | Name | Category | Artist | Artist bank file | Program |
 |---|---|---|---|---|---|
-| 1 | BENT SINE KIT | Kits | Andreas Tilliander | Nord Drum 2 Tilliander Bank | 1 |
-| 2 | DEEP ECHO SNARE | Kits | Andreas Tilliander | Nord Drum 2 Tilliander Bank | 7 |
-| 3 | ECHO SNARE RACK | Kits | Andreas Tilliander | Nord Drum 2 Tilliander Bank | 8 |
-| 4 | CLEAN ANALOG KIT | Kits | Andreas Tilliander | Nord Drum 2 Tilliander Bank | 20 |
-| 5 | ANALOG TOMS | Kits | Andreas Tilliander | Nord Drum 2 Tilliander Bank | 21 |
-| 6 | SWEEP KICKS | Kits | Andreas Tilliander | Nord Drum 2 Tilliander Bank | 22 |
-| 7 | ANALOG CLAP KIT | Kits | Andreas Tilliander | Nord Drum 2 Tilliander Bank | 23 |
-| 8 | ANALOG CLAP LONG | Kits | Andreas Tilliander | Nord Drum 2 Tilliander Bank | 24 |
-| 9 | WARM SKINS | Kits | Boska | Nord Drum 2 Boska Bank | 1 |
-| 10 | MINIMAL SKINS | Kits | Boska | Nord Drum 2 Boska Bank | 6 |
-| 11 | ANALOG SNAP KIT | Kits | Boska | Nord Drum 2 Boska Bank | 10 |
-| 12 | SPARSE KIT | Kits | Boska | Nord Drum 2 Boska Bank | 11 |
-| 13 | LO-FI CLANG | Kits | Boska | Nord Drum 2 Boska Bank | 14 |
-| 14 | OPEN SKINS | Kits | Boska | Nord Drum 2 Boska Bank | 32 |
-| 15 | HOLLOW BELL KIT | Kits | Boska | Nord Drum 2 Boska Bank | 43 |
+| 1 | BENT SINE KIT | Clean | Andreas Tilliander | Nord Drum 2 Tilliander Bank | 1 |
+| 2 | DEEP ECHO SNARE | Clean | Andreas Tilliander | Nord Drum 2 Tilliander Bank | 7 |
+| 3 | ECHO SNARE RACK | Clean | Andreas Tilliander | Nord Drum 2 Tilliander Bank | 8 |
+| 4 | CLEAN ANALOG KIT | Clean | Andreas Tilliander | Nord Drum 2 Tilliander Bank | 20 |
+| 5 | ANALOG TOMS | Clean | Andreas Tilliander | Nord Drum 2 Tilliander Bank | 21 |
+| 6 | SWEEP KICKS | Clean | Andreas Tilliander | Nord Drum 2 Tilliander Bank | 22 |
+| 7 | ANALOG CLAP KIT | Clean | Andreas Tilliander | Nord Drum 2 Tilliander Bank | 23 |
+| 8 | ANALOG CLAP LONG | Clean | Andreas Tilliander | Nord Drum 2 Tilliander Bank | 24 |
+| 9 | WARM SKINS | Clean | Boska | Nord Drum 2 Boska Bank | 1 |
+| 10 | MINIMAL SKINS | Clean | Boska | Nord Drum 2 Boska Bank | 6 |
+| 11 | ANALOG SNAP KIT | Clean | Boska | Nord Drum 2 Boska Bank | 10 |
+| 12 | SPARSE KIT | Clean | Boska | Nord Drum 2 Boska Bank | 11 |
+| 13 | LO-FI CLANG | Clean | Boska | Nord Drum 2 Boska Bank | 14 |
+| 14 | OPEN SKINS | Clean | Boska | Nord Drum 2 Boska Bank | 32 |
+| 15 | HOLLOW BELL KIT | Clean | Boska | Nord Drum 2 Boska Bank | 43 |
 | 16 | SINE DRIVE BOOM | Distorted | Andreas Tilliander | Nord Drum 2 Tilliander Bank | 2 |
 | 17 | TWIN KICK RING | Distorted | Andreas Tilliander | Nord Drum 2 Tilliander Bank | 3 |
 | 18 | GRITTY SNARES | Distorted | Andreas Tilliander | Nord Drum 2 Tilliander Bank | 4 |
@@ -381,3 +383,26 @@ Nord and Nord Drum are names of Clavia DMI AB. Syd Drums is not affiliated with 
 | SHAKER | Percussion | Factory Bank 1 - Kits1 v2.16 | 29 | 2 |
 | CHIRP | Percussion | Factory Bank 1 - Kits1 v2.16 | 14 | 5 |
 <!-- END GENERATED channels -->
+
+## Sound library
+
+How many distinct sounds each role has, and where the listed copy comes from.
+
+<!-- BEGIN GENERATED sounds -->
+| Role | Sounds | Channel presets | FACTORY kits | TECHNO/ELECTRO kits |
+|---|---|---|---|---|
+| KICK | 242 | 8 | 150 | 84 |
+| SNARE | 207 | 8 | 160 | 39 |
+| CLAP | 63 | 8 | 28 | 27 |
+| HAT | 162 | 7 | 119 | 36 |
+| CYMBAL | 61 | 3 | 32 | 26 |
+| TOM | 274 | 8 | 194 | 72 |
+| RIM | 42 | 1 | 38 | 3 |
+| PERC | 337 | 7 | 232 | 98 |
+| BELL | 76 | 0 | 53 | 23 |
+| ZAP | 32 | 0 | 24 | 8 |
+| SHAKER | 24 | 1 | 21 | 2 |
+| NOISE | 62 | 0 | 43 | 19 |
+| FX | 9 | 0 | 8 | 1 |
+| All | 1591 | 51 | 1102 | 438 |
+<!-- END GENERATED sounds -->

@@ -96,6 +96,14 @@ void EngineBridge::applyAll()
     SYD_ENGINE_CALL(setMidiChannel, s_.midiChannel);
 }
 
+bool EngineBridge::echoPending() const
+{
+    if constexpr (requires(const Engine& e) { e.echoList().records().empty(); })
+        return !engine_->echoList().records().empty();
+    else
+        return false;
+}
+
 void EngineBridge::setParam(int ch, Param p, int value)
 {
     if (!validChannel(ch))

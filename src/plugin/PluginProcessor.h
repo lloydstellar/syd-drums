@@ -133,14 +133,31 @@ public:
     float takeMainPeak();
     bool takeClip();
 
+    // Where the current kit came from, for the preset browser: bank 0.. are the built-in kit
+    // banks, kUserBank the USER bank, kChannelPresets a channel preset and kSounds a sound of the
+    // sound library (both Syd Drums Single). bank -1: no preset (INIT, an import, a restored
+    // state without one). random: the kit was made by RANDOM KIT after that preset; the header
+    // then shows the kit name "RANDOM KIT" and the arrows step on from the preset.
+    static constexpr int kUserBank = 100, kChannelPresets = 200, kSounds = 300;
+    static inline const juce::String kRandomKitName { "RANDOM KIT" };
+    int editorPage = 0; // the page the editor showed last (0 = KIT); message thread
+    struct PresetRef
+    {
+        int bank = -1, index = -1;
+        bool random = false;
+        bool operator==(const PresetRef&) const = default;
+    };
+
     // Undo and redo (decision 14) for edits, preset loads and randomizer steps. A snapshot holds
-    // every host parameter, the velocity curves, the kit name and the channel names. Message thread.
+    // every host parameter, the velocity curves, the kit name, the channel names and the preset
+    // reference. Message thread.
     struct Snapshot
     {
         std::vector<int> values;
         std::array<int, syd::kNumChannels> velocityCurve {};
         juce::String kitName;
         std::array<juce::String, syd::kNumChannels> channelNames {};
+        PresetRef presetRef;
         bool operator==(const Snapshot&) const = default;
     };
     Snapshot snapshot() const;
@@ -159,17 +176,25 @@ public:
     void undo();
     void redo();
 
-    // Where the current kit came from, for the preset browser: bank 0.. are the built-in kit
-    // banks, kUserBank the USER bank, kChannelPresets a channel preset (Syd Drums Single).
-    // bank -1: no preset (INIT, an import, a restored state without one).
-    static constexpr int kUserBank = 100, kChannelPresets = 200;
-    int editorPage = 0; // the page the editor showed last (0 = KIT); message thread
-    struct PresetRef
-    {
-        int bank = -1, index = -1;
-    };
     PresetRef presetRef() const { return presetRef_; }
     void setPresetRef(PresetRef r) { presetRef_ = r; }
+    // After RANDOM KIT (inside the same undoable step): the kit is named "RANDOM KIT" and marked
+    // as not being a preset, while the reference keeps the preset the arrows step on from.
+    void markRandomKit();
+
+    // Preview for the preset browser: plays a sound (one hit at velocity 100 on channel 1) or a
+    // kit (its channels one after another, 180 ms apart) on an engine of its own, mixed into the
+    // main output at the Master level. It never touches the kit, the host parameters, the undo
+    // history, the meters or the hit lights. Message thread: the engine is built and set up here
+    // and handed to the audio thread through an atomic pointer; the audio thread neither
+    // allocates nor locks for it, and hands finished previews back the same way to be freed
+    // here. A new preview fades the playing one out in about 7 ms. Without a preview the audio
+    // path is exactly as before (nothing is added).
+    void previewSound(const syd::ChannelParams& sound, int velocityCurve);
+    void previewKit(const Kit& kit);
+    void stopPreview(); // fades out what plays
+    bool previewPlaying() const { return previewPlaying_.load(); }
+    void collectPreviews(); // frees finished previews; the calls above and the editor's timer call it
     // The kit as it was loaded or restored, the reference for the "changed" mark when the
     // preset itself can't be looked up.
     Kit baselineKit() const { return baselineKit_; }
@@ -200,8 +225,14 @@ private:
     void beginStateChange() { ++stateSeq_; }
     void endStateChange() { ++stateSeq_; }
 
+    struct PreviewVoice;
+    PreviewVoice* makePreview(int hits) const;
+    void publishPreview(PreviewVoice* v);
+    int globalValue(int target) const; // a global host parameter's value, any thread
+
     // audio thread
     void syncState();
+    void previewBlock(int64_t blockFrame, double bpm, bool tempoValid);
     void renderFrame();
     void queueEvent(const Event& e);
 
@@ -254,6 +285,13 @@ private:
     int queueHead_ = 0, queueTail_ = 0;
 
     syd::FrameOutput frame_ {};
+
+    // preview: incoming from the message thread, two playing (one may be fading out), finished
+    // ones handed back
+    std::atomic<PreviewVoice*> previewIncoming_ { nullptr };
+    std::array<std::atomic<PreviewVoice*>, 8> previewRetired_ {};
+    std::array<PreviewVoice*, 2> previewVoices_ {}; // audio thread
+    std::atomic<bool> previewStop_ { false }, previewPlaying_ { false };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginProcessor)
 };

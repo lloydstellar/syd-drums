@@ -24,9 +24,10 @@ The same program checks:
 - Syd Drums Single plays on any note from any MIDI channel.
 - A kit change while channels are ringing: the old wave fades out in about 27 ms without a click, and nothing keeps sounding afterwards.
 - Saving and restoring the plugin state, a state from the other plugin being ignored, and kits stored in the USER bank (in a temporary folder, never your own bank).
+- The preview of the preset browser: a sound or kit you click plays without changing the kit, the undo history, the hit lights or the meters; it stops by itself once it is silent, fades out in about 7 ms when stopped, and afterwards the plugin sounds exactly like one that never played a preview.
 - Real-time safety: while the audio is processed, the program counts every memory allocation and every lock. There must be none, even with 2,000 notes arriving in the same sample.
 
-`syd-ui-snapshot --selftest` adds the parameter list, the names hosts show and the latency at each sample rate.
+`syd-ui-snapshot --selftest` adds the parameter list, the names hosts show, the latency at each sample rate, and RANDOM KIT: the kit is then called RANDOM KIT (also after saving and reopening), and undo brings back the kit and name from before.
 
 ```sh
 cmake -S . -B out/plugin -G Ninja -DCMAKE_BUILD_TYPE=Release -DSYD_BUILD_PLUGIN=ON

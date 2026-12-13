@@ -28,6 +28,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <functional>
+#include <map>
 #include <thread>
 
 #if defined(__GLIBC__)
@@ -993,6 +994,126 @@ void burstCheck()
     checkRt("2000 note-ons in one sample");
 }
 
+// The preset browser's preview: an engine of its own, mixed into the main output. It must not
+// touch the kit, the parameters, the undo history, the hit lights or the meters, must not
+// allocate or lock in processBlock, must end by itself and on stopPreview, and must leave the
+// output exactly as it was once it has ended.
+void previewChecks()
+{
+    std::printf("preview\n");
+    constexpr double rate = 48000.0;
+    constexpr int block = 512;
+    const Kit kit = presets::kitBanks().empty() ? Kit {} : bankKit(0, 0);
+    auto make = [&](PP& p)
+    {
+        p.enableAllBuses();
+        p.loadKit(kit);
+        p.prepareToPlay(rate, block);
+    };
+    // n samples (rounded up to whole blocks) of the main output's left channel; note > 0: a
+    // note at the first sample
+    std::map<PP*, int64_t> played;
+    auto play = [&](PP& p, int64_t n, int note = 0)
+    {
+        std::vector<float> out;
+        juce::AudioBuffer<float> buffer(p.getTotalNumOutputChannels(), block);
+        juce::MidiBuffer midi;
+        midi.ensureSize(256);
+        for (int64_t pos = 0; pos < n; pos += block)
+        {
+            midi.clear();
+            if (pos == 0 && note > 0)
+                midi.addEvent(juce::MidiMessage::noteOn(1, note, juce::uint8(100)), 0);
+            {
+                rt::Scope scope;
+                p.processBlock(buffer, midi);
+            }
+            out.insert(out.end(), buffer.getReadPointer(0), buffer.getReadPointer(0) + block);
+            played[&p] += block;
+        }
+        return out;
+    };
+    const auto& sounds = presets::sounds();
+    check(sounds.size() > 1000, juce::String(int(sounds.size())) + " sounds in the sound library");
+    if (sounds.empty())
+        return;
+    const auto& sound = sounds.front();
+
+    PP proc;
+    make(proc);
+    play(proc, block);
+    const auto before = proc.snapshot();
+    const auto kitBefore = proc.currentKit();
+    proc.takeMainPeak();
+    proc.takeChannelPeak(0);
+    const uint32_t hits = proc.hitCount(0);
+
+    proc.previewSound(sound.params, sound.velocityCurve);
+    const auto heard = play(proc, int64_t(0.5 * rate));
+    check(proc.previewPlaying() && peakOf(heard) > 0.01, "a sound preview plays (peak " + juce::String(peakOf(heard), 3) + ")");
+    check(proc.snapshot() == before && proc.currentKit() == kitBefore && !proc.canUndo(),
+          "the preview leaves the kit, the parameters, the names and the undo history alone");
+    check(proc.hitCount(0) == hits && proc.takeMainPeak() == 0.0f && proc.takeChannelPeak(0) == 0.0f,
+          "the preview leaves the hit lights and the meters alone");
+    const auto rest = play(proc, int64_t(4.0 * rate));
+    const auto tailFrom = int64_t(3.5 * rate);
+    check(!proc.previewPlaying() && peakOf(rest, tailFrom, int64_t(rest.size())) == 0.0, "the preview ends by itself, to exact silence");
+    checkRt("sound preview");
+
+    if (!PP::kSingle)
+    {
+        proc.previewKit(bankKit(0, 1));
+        const auto k = play(proc, int64_t(1.2 * rate));
+        int sounding = 0;
+        for (int c = 0; c < 6; ++c)
+        {
+            const auto at = int64_t(c * 0.18 * rate);
+            sounding += peakOf(k, at, at + int64_t(0.1 * rate)) > 0.001 ? 1 : 0;
+        }
+        check(sounding >= 5, "a kit preview plays the channels one after another (" + juce::String(sounding) + " of 6 windows sound)");
+        check(proc.snapshot() == before && proc.currentKit() == kitBefore, "a kit preview leaves the kit alone");
+    }
+    else
+        proc.previewSound(sounds[1].params, sounds[1].velocityCurve);
+
+    // stopPreview: a fade of about 7 ms, then nothing
+    {
+        if (PP::kSingle)
+            play(proc, int64_t(0.2 * rate));
+        const auto playing = play(proc, block * 4);
+        proc.stopPreview();
+        const auto after = play(proc, int64_t(0.3 * rate));
+        const double during = maxStep(playing, 0, int64_t(playing.size()));
+        check(peakOf(after, int64_t(0.05 * rate), int64_t(after.size())) == 0.0 && !proc.previewPlaying(),
+              "stopPreview fades out: silent 50 ms later");
+        check(maxStep(after, 0, int64_t(0.05 * rate)) <= during * 1.5 + 1e-4, "no click at the stop (largest step "
+              + juce::String(maxStep(after, 0, int64_t(0.05 * rate)), 4) + ", " + juce::String(during, 4) + " while playing)");
+    }
+    // many previews in a row, faster than they fade: each new one replaces the last
+    for (int i = 0; i < 40; ++i)
+    {
+        const auto& s = sounds[size_t(i * 37) % sounds.size()];
+        proc.previewSound(s.params, s.velocityCurve);
+        play(proc, block);
+        proc.collectPreviews();
+    }
+    play(proc, int64_t(12.0 * rate));
+    check(!proc.previewPlaying(), "40 previews in quick succession end");
+    checkRt("preview changes and stops");
+
+    // once a preview has ended, the plugin renders exactly as one that never had a preview
+    {
+        PP fresh;
+        make(fresh);
+        play(fresh, block);
+        play(fresh, played[&proc] - played[&fresh]);
+        const auto a = play(proc, int64_t(1.0 * rate), 36);
+        const auto b = play(fresh, int64_t(1.0 * rate), 36);
+        check(a == b && peakOf(a) > 0.01, "after the previews the output equals a plugin that never previewed");
+    }
+    proc.collectPreviews();
+}
+
 // -------------------------------------------------------------------------------------- CPU
 
 double threadSeconds()
@@ -1268,6 +1389,7 @@ int main(int argc, char** argv)
         featureChecks();
         stateChecks();
         burstCheck();
+        previewChecks();
         std::printf(failures == 0 ? "plugin check passed\n" : "%d plugin checks failed\n", failures);
         result = failures == 0 ? 0 : 1;
     }

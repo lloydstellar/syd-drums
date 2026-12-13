@@ -63,6 +63,8 @@ public:
     void renderFrame(FrameOutput& out);
     void renderFrame(FrameOutput& out, FrameTaps& taps); // also the per-channel taps, for the meters
     uint32_t hitCount(int ch) const;
+    // True while echo repeats are still due (the preview keeps rendering until they have played).
+    bool echoPending() const;
 
     // Names of the engine functions this bridge still stands in for.
     static std::vector<std::string> missingEngineFunctions();

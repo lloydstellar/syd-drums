@@ -7,6 +7,8 @@
 //       --solo N     solo channel N (1..6) first
 //       --noname N   clear channel N's name (1..6), to show the wave in its place
 //       --hover      show a hovered control with its tooltip
+//       --browser kits|sounds   the preset browser open on that tab (over the page of --page)
+//       --entry N    with --browser: the cursor on the N-th entry of the list
 //   syd-ui-snapshot --selftest                  parameters, state, kit load, block-size independence
 //
 // Built twice: syd-ui-snapshot (Syd Drums) and syd-ui-snapshot-single (Syd Drums Single).
@@ -29,6 +31,8 @@
 namespace
 {
 int failures = 0;
+
+juce::String presetKitName(int bank, int index) { return presets::kitBanks()[size_t(bank)].kits[size_t(index)].kit.name; }
 
 void check(bool ok, const juce::String& what)
 {
@@ -373,6 +377,39 @@ int selfTest()
         check(p.hitCount(0) == hits + 1, "audition plays the channel once");
     }
 
+    // RANDOM KIT names the kit "RANDOM KIT", without a bank position or changed mark; the name
+    // and the reference are saved, undo brings the preset back, and the arrows step on from it
+    if (!PluginProcessor::kSingle && !presets::kitBanks().empty())
+    {
+        PluginProcessor p;
+        p.undoable([&]
+        {
+            p.loadKit(presets::kitBanks()[0].kits[3].kit);
+            p.setPresetRef({ 0, 3 });
+        });
+        std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());
+        auto* ed = dynamic_cast<PluginEditor*>(editor.get());
+        ed->randomKit();
+        const auto ref = p.presetRef();
+        check(p.kitName() == PluginProcessor::kRandomKitName && ref.random && ref.bank == 0 && ref.index == 3,
+              "RANDOM KIT names the kit RANDOM KIT and keeps the preset it started from (" + p.kitName() + ")");
+        juce::MemoryBlock state;
+        p.getStateInformation(state);
+        PluginProcessor other;
+        other.setStateInformation(state.getData(), int(state.getSize()));
+        check(other.kitName() == PluginProcessor::kRandomKitName && other.presetRef() == ref, "the name RANDOM KIT is saved in the state");
+        p.undo();
+        check(p.kitName() == presetKitName(0, 3) && !p.presetRef().random && p.presetRef().bank == 0 && p.presetRef().index == 3,
+              "undo brings back the preset's name and place (" + p.kitName() + ")");
+        p.redo();
+        check(p.kitName() == PluginProcessor::kRandomKitName && p.presetRef().random, "redo makes it RANDOM KIT again");
+        // a random channel keeps the kit name
+        juce::Random rng(7);
+        p.undoable([&] { p.loadChannel(2, randomizer::channel(p.currentKit().channels[2], rng), 0, false); });
+        check(p.kitName() == PluginProcessor::kRandomKitName, "a random channel keeps the kit name");
+        editor.reset();
+    }
+
     // latency per host rate
     for (double rate : { 44100.0, 48000.0, 88200.0, 96000.0, 192000.0 })
     {
@@ -403,7 +440,7 @@ int main(int argc, char** argv)
         return selfTest();
 
     float scale = 1.0f;
-    int page = 0, width = 1440, mute = 0, solo = 0, noname = 0;
+    int page = 0, width = 1440, mute = 0, solo = 0, noname = 0, browser = -1, entry = -1;
     bool hover = false;
     for (int i = 2; i < argc; ++i)
     {
@@ -420,6 +457,10 @@ int main(int argc, char** argv)
             noname = juce::String(argv[++i]).getIntValue();
         else if (a == "--hover")
             hover = true;
+        else if (a == "--browser" && i + 1 < argc)
+            browser = juce::String(argv[++i]) == "sounds" ? 1 : 0;
+        else if (a == "--entry" && i + 1 < argc)
+            entry = juce::String(argv[++i]).getIntValue();
         else if (a.getFloatValue() > 0.0f)
             scale = a.getFloatValue();
     }
@@ -455,7 +496,9 @@ int main(int argc, char** argv)
     if (ed != nullptr)
     {
         ed->showPage(page);
-        ed->snapshotDemo(hover);
+        if (browser >= 0)
+            ed->openBrowser(browser, juce::jmax(0, page - 1));
+        ed->snapshotDemo(hover, entry);
     }
     const auto image = editor->createComponentSnapshot(editor->getLocalBounds(), true, scale > 0.0f ? scale : 1.0f);
     juce::File file = juce::File::getCurrentWorkingDirectory().getChildFile(arg);

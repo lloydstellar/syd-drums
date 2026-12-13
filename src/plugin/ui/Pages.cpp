@@ -535,7 +535,7 @@ juce::String Header::getTooltip()
     if (nextArea().contains(p))
         return "Next preset";
     if (nameArea().contains(p))
-        return "Click for the preset list. Drag up or down, or scroll, to step through the presets"
+        return (PP::kSingle ? juce::String("Click to browse and hear the sounds") : juce::String("Click to browse and hear the kits and sounds")) + ". Drag up or down, or scroll, to step through them"
                + juce::String(actions_.presetChanged() ? ". The dot: changed since it was loaded" : "");
     if (!PP::kSingle)
         for (int i = 0; i < 7; ++i)
@@ -854,7 +854,7 @@ void LabelledSegments::paint(juce::Graphics& g)
 
 //==============================================================================
 ChannelPage::ChannelPage(Context& ctx, Actions& actions, int ch)
-    : ctx_(ctx), actions_(actions), ch_(ch), presets_("Channel presets"), random_(PP::kSingle ? "Random sound" : "Random channel"),
+    : ctx_(ctx), actions_(actions), ch_(ch), presets_("Browse sounds"), random_(PP::kSingle ? "Random sound" : "Random channel"),
       copy_("Copy"), paste_("Paste"), undo_("Undo"), redo_("Redo"), readout_(ctx), wave_(ctx, ch), tone_(ctx, ch),
       noise_(ctx, ch), filterCurve_(ctx, ch)
 {
@@ -900,6 +900,7 @@ ChannelPage::ChannelPage(Context& ctx, Actions& actions, int ch)
         addAndMakeVisible(*learn_);
 
     presets_.onClick = [this] { actions_.channelPresetMenu(ch_, &presets_); };
+    presets_.setTooltip(PP::kSingle ? "Hear the sounds and load one" : "Hear single sounds and load one into this channel");
     random_.onClick = [this] { actions_.randomChannel(ch_); };
     copy_.onClick = [this] { actions_.copyChannel(ch_); };
     paste_.onClick = [this] { actions_.pasteChannel(ch_); };

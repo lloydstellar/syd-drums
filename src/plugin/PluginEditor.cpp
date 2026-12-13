@@ -38,7 +38,8 @@ juce::File settingsFile() { return UserBank::file().getSiblingFile("Interface.se
 class PluginEditor::Content final : public juce::Component
 {
 public:
-    Content(ui::Context& ctx, ui::Actions& actions) : strip(ctx, actions), header(ctx, actions)
+    Content(ui::Context& ctx, ui::Actions& actions, ui::Browser::Host browserHost)
+        : strip(ctx, actions), header(ctx, actions), browser(ctx, std::move(browserHost))
     {
         addAndMakeVisible(strip);
         addAndMakeVisible(header);
@@ -52,6 +53,7 @@ public:
             channels.push_back(std::make_unique<ui::ChannelPage>(ctx, actions, ch));
             addChildComponent(*channels.back());
         }
+        addChildComponent(browser);
         addAndMakeVisible(link);
         setComponentID(ui::LookAndFeel::kContentId);
         setSize(ui::kDesignWidth, ui::kDesignHeight);
@@ -66,14 +68,18 @@ public:
         if (kit != nullptr)
         {
             kit->setBounds(0, 44 + kKitHeaderHeight + kKitHeaderGap, ui::kDesignWidth, ui::kDesignHeight - (44 + kKitHeaderHeight + kKitHeaderGap));
-            kit->setVisible(kitPage);
+            kit->setVisible(kitPage && !browserShown);
         }
         for (size_t i = 0; i < channels.size(); ++i)
         {
             auto& c = *channels[i];
             c.setBounds(0, 44 + kChannelHeaderHeight + 18, ui::kDesignWidth, ui::kDesignHeight - (44 + kChannelHeaderHeight + 18));
-            c.setVisible(!kitPage && (PP::kSingle || int(i) == page - 1));
+            c.setVisible(!browserShown && !kitPage && (PP::kSingle || int(i) == page - 1));
         }
+        // the browser covers the page, below the same header
+        const int top = kitPage ? 44 + kKitHeaderHeight + kKitHeaderGap : 44 + kChannelHeaderHeight + 18;
+        browser.setBounds(0, top, ui::kDesignWidth, ui::kDesignHeight - top);
+        browser.setVisible(browserShown);
         link.setBounds(ui::kDesignWidth - 28 - 120, ui::kDesignHeight - 14 - 17, 120, 17);
         link.toFront(false);
         header.repaint();
@@ -86,6 +92,8 @@ public:
     ui::Header header;
     std::unique_ptr<ui::KitPage> kit;
     std::vector<std::unique_ptr<ui::ChannelPage>> channels;
+    ui::Browser browser;
+    bool browserShown = false;
     ui::LinkText link;
 };
 
@@ -99,7 +107,7 @@ PluginEditor::PluginEditor(PluginProcessor& p) : AudioProcessorEditor(p), proc_(
     a.page = [this] { return page_; };
     a.selectPage = [this](int pg) { showPage(pg); };
     a.mainMenu = [this](juce::Component* t) { showMainMenu(t); };
-    a.presetMenu = [this](juce::Component* t) { showPresetMenu(t); };
+    a.presetMenu = [this](juce::Component*) { toggleBrowser(); };
     a.stepPreset = [this](int d) { stepPreset(d); };
     a.presetName = [this] { return presetName(); };
     a.presetPosition = [this] { return presetPosition(); };
@@ -119,7 +127,7 @@ PluginEditor::PluginEditor(PluginProcessor& p) : AudioProcessorEditor(p), proc_(
     a.randomChannel = [this](int ch) { randomChannel(ch); };
     a.copyChannel = [this](int ch) { copyChannel(ch); };
     a.pasteChannel = [this](int ch) { pasteChannel(ch); };
-    a.channelPresetMenu = [this](int ch, juce::Component* t) { showChannelPresetMenu(ch, t); };
+    a.channelPresetMenu = [this](int ch, juce::Component*) { openBrowser(ui::Browser::kSounds, ch); };
     a.channelMenu = [this](int ch, juce::Component* t) { showChannelMenu(ch, t); };
     a.updateVersion = [this] { return updateVersion_; };
     a.openUpdate = [this]
@@ -128,7 +136,11 @@ PluginEditor::PluginEditor(PluginProcessor& p) : AudioProcessorEditor(p), proc_(
             updates_->downloadPage().launchInDefaultBrowser();
     };
 
-    content_ = std::make_unique<Content>(ctx_, actions_);
+    ui::Browser::Host host;
+    host.loadKit = [this](int bank, int index) { loadBankKit(bank, index); };
+    host.loadSound = [this](const Sound& s, int ch, int index) { loadSound(s, ch, index); };
+    host.close = [this] { closeBrowser(); };
+    content_ = std::make_unique<Content>(ctx_, actions_, std::move(host));
     addAndMakeVisible(*content_);
     tooltip_ = std::make_unique<juce::TooltipWindow>(content_.get(), 600);
 
@@ -195,7 +207,37 @@ void PluginEditor::showPage(int pg)
 {
     page_ = PP::kSingle ? 1 : juce::jlimit(0, PP::kChannels, pg);
     proc_.editorPage = page_;
+    content_->browserShown = false; // another page closes the browser
     content_->layout(page_);
+}
+
+void PluginEditor::openBrowser(int tab, int ch)
+{
+    content_->browserShown = true;
+    content_->layout(page_);
+    content_->browser.open(tab == 0 ? ui::Browser::kKits : ui::Browser::kSounds, PP::kSingle ? 0 : ch);
+    content_->browser.grabKeyboardFocus();
+}
+
+void PluginEditor::closeBrowser()
+{
+    if (!content_->browserShown)
+        return;
+    proc_.stopPreview();
+    content_->browserShown = false;
+    content_->layout(page_);
+}
+
+bool PluginEditor::browserOpen() const { return content_->browserShown; }
+
+void PluginEditor::toggleBrowser()
+{
+    if (content_->browserShown)
+        closeBrowser();
+    else
+        // the header names the kit, so it opens on KITS; SOUNDS then loads into the channel
+        // whose page is open (channel 1 from the KIT page)
+        openBrowser(PP::kSingle ? 1 : 0, juce::jmax(0, page_ - 1));
 }
 
 void PluginEditor::timerCallback()
@@ -210,10 +252,15 @@ void PluginEditor::timerCallback()
     for (auto* c : ctx_.controls)
         if (c->isShowing())
             c->refresh();
+    if (content_->browserShown)
+        content_->browser.refresh();
+    proc_.collectPreviews();
 }
 
-void PluginEditor::snapshotDemo(bool hover)
+void PluginEditor::snapshotDemo(bool hover, int browserEntry)
 {
+    if (browserEntry >= 0 && content_->browserShown)
+        content_->browser.selectEntry(browserEntry);
     auto& s = content_->strip;
     const float meters[] = { 0.62f, 0.84f, 0.10f, 0.0f, 0.55f, 0.28f };
     for (int ch = 0; ch < PP::kChannels; ++ch)
@@ -257,11 +304,12 @@ void PluginEditor::popup(juce::PopupMenu& menu, juce::Component* target, std::fu
 juce::String PluginEditor::presetName() const
 {
     const auto ref = proc_.presetRef();
-    if (PP::kSingle && ref.bank == PP::kChannelPresets)
+    if (PP::kSingle && !ref.random)
     {
-        const auto& list = presets::channelPresets();
-        if (ref.index >= 0 && ref.index < int(list.size()))
-            return list[size_t(ref.index)].name;
+        if (ref.bank == PP::kChannelPresets && ref.index >= 0 && ref.index < int(presets::channelPresets().size()))
+            return presets::channelPresets()[size_t(ref.index)].name;
+        if (ref.bank == PP::kSounds && ref.index >= 0 && ref.index < int(presets::sounds().size()))
+            return presets::sounds()[size_t(ref.index)].name();
     }
     return proc_.kitName();
 }
@@ -269,33 +317,41 @@ juce::String PluginEditor::presetName() const
 juce::String PluginEditor::presetPosition() const
 {
     const auto ref = proc_.presetRef();
+    if (ref.random)
+        return {}; // a random kit is no preset
     const auto& banks = presets::kitBanks();
     if (ref.bank >= 0 && ref.bank < int(banks.size()))
         return banks[size_t(ref.bank)].name + " " + ui::kDot + " " + juce::String(ref.index + 1) + " / " + juce::String(int(banks[size_t(ref.bank)].kits.size()));
     if (ref.bank == PP::kUserBank)
         return "USER " + ui::kDot + " " + juce::String(ref.index + 1) + " / " + juce::String(UserBank::kSlots);
-    if (ref.bank == PP::kChannelPresets)
-    {
-        const auto& list = presets::channelPresets();
-        if (ref.index < 0 || ref.index >= int(list.size()))
-            return {};
-        const auto& cat = list[size_t(ref.index)].category;
-        int n = 0, pos = 0;
-        for (int i = 0; i < int(list.size()); ++i)
-            if (list[size_t(i)].category == cat)
-            {
-                ++n;
-                if (i == ref.index)
-                    pos = n;
-            }
-        return cat + " " + ui::kDot + " " + juce::String(pos) + " / " + juce::String(n);
-    }
-    return {};
+    // a sound: its role and place among the sounds of that role
+    juce::String role;
+    int index = -1;
+    if (ref.bank == PP::kSounds && ref.index >= 0 && ref.index < int(presets::sounds().size()))
+        index = ref.index;
+    else if (ref.bank == PP::kChannelPresets)
+        for (size_t i = 0; i < presets::sounds().size(); ++i)
+            if (presets::sounds()[i].preset == ref.index && ref.index >= 0)
+                index = int(i);
+    if (index < 0)
+        return {};
+    role = presets::sounds()[size_t(index)].role;
+    int n = 0, pos = 0;
+    for (int i = 0; i < int(presets::sounds().size()); ++i)
+        if (presets::sounds()[size_t(i)].role == role)
+        {
+            ++n;
+            if (i == index)
+                pos = n;
+        }
+    return role + " " + ui::kDot + " " + juce::String(pos) + " / " + juce::String(n);
 }
 
 bool PluginEditor::presetChanged() const
 {
     const auto ref = proc_.presetRef();
+    if (ref.random)
+        return false; // "RANDOM KIT" is not based on a preset
     const auto now = proc_.currentKit();
     const auto& banks = presets::kitBanks();
     if (ref.bank >= 0 && ref.bank < int(banks.size()) && ref.index >= 0 && ref.index < int(banks[size_t(ref.bank)].kits.size()))
@@ -304,14 +360,23 @@ bool PluginEditor::presetChanged() const
     if (ref.bank == PP::kUserBank && ref.index >= 0 && ref.index < UserBank::kSlots)
         return !sameKit(now, proc_.userBank.kit(ref.index), true);
 #endif
+    auto channelIs = [&now](const syd::ChannelParams& params, int curve, const juce::String& name)
+    {
+        Kit k = now;
+        k.channels[0] = params;
+        k.velocityCurve[0] = curve;
+        k.channelNames[0] = name;
+        return sameKit(now, k, false);
+    };
     if (ref.bank == PP::kChannelPresets && ref.index >= 0 && ref.index < int(presets::channelPresets().size()))
     {
         const auto& p = presets::channelPresets()[size_t(ref.index)];
-        Kit k = now;
-        k.channels[0] = p.params;
-        k.velocityCurve[0] = p.velocityCurve;
-        k.channelNames[0] = p.channelName;
-        return !sameKit(now, k, false);
+        return !channelIs(p.params, p.velocityCurve, p.channelName);
+    }
+    if (ref.bank == PP::kSounds && ref.index >= 0 && ref.index < int(presets::sounds().size()))
+    {
+        const auto& p = presets::sounds()[size_t(ref.index)];
+        return !channelIs(p.params, p.velocityCurve, p.channelName);
     }
     return !sameKit(now, proc_.baselineKit(), true);
 }
@@ -327,16 +392,30 @@ void PluginEditor::loadBankKit(int bank, int index)
     }
     else
         kit = presets::kitBanks()[size_t(bank)].kits[size_t(index)].kit;
-    proc_.undoable([&] { proc_.loadKit(kit); });
-    proc_.setPresetRef({ bank, index });
+    proc_.undoable([&]
+    {
+        proc_.loadKit(kit);
+        proc_.setPresetRef({ bank, index });
+    });
 }
 
-void PluginEditor::loadChannelPreset(int ch, int index)
+// A sound of the browser into one channel: its sound, velocity curve and name; the channel's
+// MIDI note, output, mute and solo stay. One undo step. In Syd Drums Single the sound is the preset.
+void PluginEditor::loadSound(const Sound& sound, int ch, int builtInIndex)
 {
-    const auto& p = presets::channelPresets()[size_t(index)];
-    proc_.undoable([&] { proc_.loadChannel(ch, p.params, p.velocityCurve, true, p.channelName); });
-    if (PP::kSingle)
-        proc_.setPresetRef({ PP::kChannelPresets, index });
+    proc_.undoable([&]
+    {
+        proc_.loadChannel(ch, sound.params, sound.velocityCurve, true, sound.channelName);
+        if (PP::kSingle)
+        {
+            if (sound.preset >= 0)
+                proc_.setPresetRef({ PP::kChannelPresets, sound.preset });
+            else if (builtInIndex >= 0)
+                proc_.setPresetRef({ PP::kSounds, builtInIndex });
+            else
+                proc_.setPresetRef({});
+        }
+    });
 }
 
 void PluginEditor::stepPreset(int delta)
@@ -346,11 +425,20 @@ void PluginEditor::stepPreset(int delta)
     const auto ref = proc_.presetRef();
     if (PP::kSingle)
     {
-        const int n = int(presets::channelPresets().size());
+        // through the whole sound library, from the sound that is loaded
+        const auto& list = presets::sounds();
+        const int n = int(list.size());
         if (n == 0)
             return;
-        const int idx = ref.bank == PP::kChannelPresets ? wrap(ref.index + delta, n) : (delta > 0 ? 0 : n - 1);
-        loadChannelPreset(0, idx);
+        int at = -1;
+        if (ref.bank == PP::kSounds)
+            at = ref.index;
+        else if (ref.bank == PP::kChannelPresets)
+            for (int i = 0; i < n && at < 0; ++i)
+                if (list[size_t(i)].preset == ref.index)
+                    at = i;
+        const int idx = at >= 0 ? wrap(at + delta, n) : (delta > 0 ? 0 : n - 1);
+        loadSound(list[size_t(idx)], 0, idx);
         return;
     }
 #if !SYD_SINGLE
@@ -368,7 +456,7 @@ void PluginEditor::stepPreset(int delta)
                     break;
                 }
             }
-        if (slot != ref.index && slot >= 0)
+        if ((slot != ref.index || ref.random) && slot >= 0 && !proc_.userBank.isInit(slot))
             loadBankKit(PP::kUserBank, slot);
         return;
     }
@@ -381,110 +469,31 @@ void PluginEditor::stepPreset(int delta)
 #endif
 }
 
-juce::PopupMenu PluginEditor::channelPresetItems(int ch)
-{
-    juce::PopupMenu m;
-    const auto& list = presets::channelPresets();
-    const auto ref = proc_.presetRef();
-    for (const auto& category : presets::channelCategories())
-    {
-        juce::PopupMenu sub;
-        bool current = false;
-        for (size_t i = 0; i < list.size(); ++i)
-            if (list[i].category == category)
-            {
-                const bool tick = PP::kSingle && ref.bank == PP::kChannelPresets && ref.index == int(i);
-                current = current || tick;
-                sub.addItem(list[i].name, true, tick, [this, ch, i] { loadChannelPreset(ch, int(i)); });
-            }
-        m.addSubMenu(category, sub, true, nullptr, current);
-    }
-    return m;
-}
-
-void PluginEditor::showChannelPresetMenu(int ch, juce::Component* target)
-{
-    auto m = channelPresetItems(ch);
-    popup(m, target);
-}
-
-void PluginEditor::showPresetMenu(juce::Component* target)
-{
-    juce::PopupMenu menu;
-    if (PP::kSingle)
-    {
-        menu = channelPresetItems(0);
-        menu.addSeparator();
-        menu.addItem("Init sound", [this]
-        {
-            proc_.undoable([this] { proc_.loadChannel(0, syd::ChannelParams {}, 0, true, juce::String()); });
-            proc_.setPresetRef({});
-        });
-        popup(menu, target);
-        return;
-    }
-#if !SYD_SINGLE
-    const auto ref = proc_.presetRef();
-    for (size_t b = 0; b < presets::kitBanks().size(); ++b)
-    {
-        const auto& bank = presets::kitBanks()[b];
-        juce::PopupMenu bankMenu;
-        for (const auto& category : bank.categories)
-        {
-            juce::PopupMenu sub;
-            bool current = false;
-            for (size_t i = 0; i < bank.kits.size(); ++i)
-                if (bank.kits[i].category == category)
-                {
-                    const bool tick = ref.bank == int(b) && ref.index == int(i);
-                    current = current || tick;
-                    sub.addItem(juce::String(int(i) + 1).paddedLeft('0', 3) + "  " + bank.kits[i].kit.name, true, tick,
-                                [this, b, i] { loadBankKit(int(b), int(i)); });
-                }
-            bankMenu.addSubMenu(category, sub, true, nullptr, current);
-        }
-        menu.addSubMenu(bank.name, bankMenu, true, nullptr, ref.bank == int(b));
-    }
-    juce::PopupMenu user;
-    for (int slot = 0; slot < UserBank::kSlots; ++slot)
-        if (!proc_.userBank.isInit(slot))
-            user.addItem(juce::String(slot + 1).paddedLeft('0', 3) + "  " + proc_.userBank.name(slot), true,
-                         ref.bank == PP::kUserBank && ref.index == slot, [this, slot] { loadBankKit(PP::kUserBank, slot); });
-    if (user.getNumItems() == 0)
-        user.addItem("No kits stored yet", false, false, nullptr);
-    menu.addSubMenu("USER", user, true, nullptr, ref.bank == PP::kUserBank);
-    menu.addSeparator();
-    menu.addItem("Save to USER bank...", [this] { saveToUserBank(); });
-    menu.addItem("Init kit", [this]
-    {
-        proc_.undoable([this] { proc_.loadKit(Kit {}); });
-        proc_.setPresetRef({});
-    });
-    menu.addItem("Import .nd2p or .nd2_bank...", [this] { chooseImportFile(); });
-    popup(menu, target);
-#endif
-}
-
 void PluginEditor::showMainMenu(juce::Component* target)
 {
     juce::PopupMenu menu;
+    menu.addItem(PP::kSingle ? "Browse sounds" : "Browse kits and sounds", [this] { openBrowser(PP::kSingle ? 1 : 0, juce::jmax(0, page_ - 1)); });
     if (PP::kSingle)
     {
-        menu.addSubMenu("Channel presets", channelPresetItems(0));
         menu.addItem("Init sound", [this]
         {
-            proc_.undoable([this] { proc_.loadChannel(0, syd::ChannelParams {}, 0, true, juce::String()); });
-            proc_.setPresetRef({});
+            proc_.undoable([this]
+            {
+                proc_.loadChannel(0, syd::ChannelParams {}, 0, true, juce::String());
+                proc_.setPresetRef({});
+            });
         });
     }
     else
     {
-        menu.addItem("Kit presets...", [this] { showPresetMenu(&content_->header); });
         menu.addItem("Save to USER bank...", [this] { saveToUserBank(); });
         menu.addItem("Init kit", [this]
         {
-            proc_.undoable([this] { proc_.loadKit(Kit {}); });
-            proc_.setPresetRef({});
+            proc_.undoable([this]
+            {
+                proc_.loadKit(Kit {});
+                proc_.setPresetRef({});
+            });
         });
         menu.addItem("Import .nd2p or .nd2_bank...", [this] { chooseImportFile(); });
     }
@@ -514,7 +523,7 @@ void PluginEditor::showChannelMenu(int ch, juce::Component* target)
     m.addItem("Play", [this, ch] { proc_.audition(ch); });
     m.addItem("Rename channel...", [this, ch] { renameChannel(ch); });
     m.addSeparator();
-    m.addSubMenu("Channel presets", channelPresetItems(ch));
+    m.addItem("Browse sounds...", [this, ch] { openBrowser(1, ch); });
     m.addItem(PP::kSingle ? "Random sound" : "Random channel", [this, ch] { randomChannel(ch); });
     m.addItem("Copy channel", [this, ch] { copyChannel(ch); });
     m.addItem("Paste channel", [this, ch] { pasteChannel(ch); });
@@ -546,6 +555,7 @@ void PluginEditor::randomKit()
     {
         for (int ch = 0; ch < PP::kChannels; ++ch)
             proc_.loadChannel(ch, randomizer::channel(kit.channels[size_t(ch)], random_), kit.velocityCurve[size_t(ch)], false);
+        proc_.markRandomKit(); // the header shows RANDOM KIT, not the preset it started from
     });
 }
 
