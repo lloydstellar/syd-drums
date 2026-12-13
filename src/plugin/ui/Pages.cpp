@@ -884,7 +884,9 @@ ChannelPage::ChannelPage(Context& ctx, Actions& actions, int ch)
         "CHROMATIC", "Chromatic: every note on its MIDI channel plays this sound at the note's pitch",
         [&proc, ch] { return proc.setup(PP::kChromatic, ch); }, [&proc, ch](int v) { proc.setSetup(PP::kChromatic, ch, v); },
         [](int v) { return juce::String(v != 0 ? "ON" : "OFF"); }, 0, 1, 0));
-    setup_.push_back(std::make_unique<SetupRow>(
+    // Syd Drums Single plays every note on every MIDI channel, so it has no chromatic MIDI channel.
+    if (!PP::kSingle)
+        setup_.push_back(std::make_unique<SetupRow>(
         "CHROMATIC CH", "MIDI channel for chromatic mode", [&proc, ch] { return proc.setup(PP::kChromaticChannel, ch); },
         [&proc, ch](int v) { proc.setSetup(PP::kChromaticChannel, ch, v); }, [](int v) { return juce::String(v); }, 1, 16, ch + 1));
     if (!PP::kSingle)

@@ -200,6 +200,7 @@ TEST(voice_note_map_and_chromatic)
     e.setChromaticChannel(2, 5);
     auto c = hits([&] { e.noteOnNote(36, 100, 5); });
     CHECK(c == std::vector<int> { 2 } && e.pitchOffset(2) == -48, "chromatic channel claims MIDI channel 5 (offset %d)", e.pitchOffset(2));
+    CHECK(hits([&] { e.noteOnNote(38, 100, 1); }).empty(), "a chromatic channel leaves the note map");
     e.setMidiNote(4, 50);
     CHECK((hits([&] { e.noteOnNote(50, 100, 1); }) == std::vector<int> { 4 }), "MIDI Note");
     e.setLearn(1, true);

@@ -324,7 +324,8 @@ void Engine::noteOnNote(int midiNote, int velocity, int midiChannel)
             m.note = midiNote;
             m.learn = false;
         }
-        if (m.note == midiNote)
+        // A chromatic channel listens only on its own MIDI channel (decision 4), not to the note map.
+        if (m.note == midiNote && !m.chromatic)
             trigger(ch, velocity, 0);
     }
 }

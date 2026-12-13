@@ -21,6 +21,7 @@ Each channel is one voice. This file covers how note events reach a channel, how
 - **Chromatic** on/off and **Chromatic MIDI Channel** (1..16, default = the channel number 1..6).
 - With Chromatic on, every note-on on that MIDI channel triggers this channel and sets the pitch offset: `pitch index = clamp(Pitch + 2 * (note - 60), 0, 255)` in half-semitone steps. So with Pitch at 60.0 (stored 120), the incoming note plays at its own pitch.
 - A MIDI channel claimed by a chromatic channel is not used by the note map. If two channels claim the same MIDI channel, both trigger.
+- A channel with Chromatic on leaves the note map: its MIDI Note no longer triggers it, it plays only notes on its Chromatic MIDI Channel (decision 4).
 - The pitch offset is stored with each echo record, so repeats keep the pitch of the hit that caused them (`echo.md`).
 - Without Chromatic the pitch offset is 0.
 

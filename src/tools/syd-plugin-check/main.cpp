@@ -734,9 +734,9 @@ void featureChecks()
             const auto out = renderPlugin(run, &proc);
             const auto d = compare(out, renderEngine(run).out);
             check(d.count == 0, "chromatic mode: plugin equals the engine: " + describe(d));
-            // Note 36 on MIDI channel 1 also reaches channel 1 through the note map (voice.md 2.1
-            // only takes MIDI channel 3 away from the note map); the engine does the same.
-            check(proc.hitCount(0) == 4, "chromatic channel 1 plays the three notes on MIDI channel 3, plus note 36 on channel 1 through the note map ("
+            // A chromatic channel leaves the note map (voice.md 2.1), so note 36 on MIDI channel 1
+            // does not reach it; the engine does the same.
+            check(proc.hitCount(0) == 3, "chromatic channel 1 plays the three notes on MIDI channel 3 and ignores note 36 on channel 1 ("
                                              + juce::String(proc.hitCount(0)) + " hits)");
             // the same hit an octave apart differs
             const int lat = proc.getLatencySamples();

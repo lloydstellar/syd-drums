@@ -223,3 +223,9 @@ Erik picked the "Club flyer" direction from the Impeccable decision page, over "
 - **Channel names**: every channel gets a name the user can edit (up to 16 characters, capitals). It is saved with the kit (kit presets, the USER bank, the plugin state) and with channel presets. The built-in FACTORY and TECHNO/ELECTRO kits get names filled in automatically from the sound of each channel (KICK, SNARE, CLAP, HAT, TOM, PERC and so on), using the classification made for the preset banks. Kits imported from `.nd2p`, `.nd2_bank` or SysEx have no names; an empty name shows the wave read-out instead ("d4 DRUM HEAD 4"). Exporting to `.nd2p` drops the names, because the format has no place for them.
 - **Logo tagline**: the logo stays as it is at every window size, even where the line "lloyd stellar percussion plugin" becomes too small to read.
 - **Testing in Live**: Erik tests the plugin in Ableton Live on his Windows PC, built there with `scripts/build-windows.ps1` (`docs/BUILD_WINDOWS.md`).
+
+## 20. Chromatic channels and kit loads in the host (2026-12-13)
+
+- A channel with Chromatic on leaves the note map: it plays only notes on its own Chromatic MIDI Channel, never its MIDI Note on the global channel (decision 4, voice.md 2.1).
+- Syd Drums Single plays every note on every MIDI channel, so it has no Chromatic MIDI Channel row.
+- Loading a kit tells the host about each changed parameter separately (about 200 changes), a JUCE limitation. The sound is right either way. This stays unless the test in Live shows slow preset loads or a cluttered undo history.
