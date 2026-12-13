@@ -141,6 +141,15 @@ PluginEditor::PluginEditor(PluginProcessor& p) : AudioProcessorEditor(p), proc_(
     host.loadKit = [this](int bank, int index) { loadBankKit(bank, index); };
     host.loadSound = [this](const Sound& s, int ch, int index) { loadSound(s, ch, index); };
     host.close = [this] { closeBrowser(); };
+    host.previewChanged = [this](bool on)
+    {
+        if (settings_ == nullptr)
+            return;
+        settings_->reload();
+        settings_->setValue("preview", on);
+        settings_->saveIfNeeded();
+        settingsTime_ = settingsFile().getLastModificationTime();
+    };
     analyser_ = std::make_unique<ui::HitAnalyser>();
     ctx_.analyser = analyser_.get();
     content_ = std::make_unique<Content>(ctx_, actions_, std::move(host));
@@ -154,6 +163,7 @@ PluginEditor::PluginEditor(PluginProcessor& p) : AudioProcessorEditor(p), proc_(
     settingsTime_ = settingsFile().getLastModificationTime();
     ui::theme::addListener(this);
     ui::theme::set(ui::theme::fromKey(settings_->getValue("theme"), ui::theme::currentId()));
+    content_->browser.setPreviewOn(settings_->getBoolValue("preview", true));
     int width = ui::kDesignWidth;
     if (const auto* display = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
         width = juce::jmin(width, int((display->userBounds.getHeight() - 80) * ui::kDesignWidth / ui::kDesignHeight));
@@ -485,7 +495,7 @@ void PluginEditor::stepPreset(int delta)
     const auto ref = proc_.presetRef();
     if (PP::kSingle)
     {
-        // through the whole sound library, from the sound that is loaded
+        // through the sounds of the loaded sound's role (all kicks, all hats, ...), from that sound
         const auto& list = presets::sounds();
         const int n = int(list.size());
         if (n == 0)
@@ -497,7 +507,18 @@ void PluginEditor::stepPreset(int delta)
             for (int i = 0; i < n && at < 0; ++i)
                 if (list[size_t(i)].preset == ref.index)
                     at = i;
-        const int idx = at >= 0 ? wrap(at + delta, n) : (delta > 0 ? 0 : n - 1);
+        int idx = at >= 0 ? at : (delta > 0 ? n - 1 : 0);
+        const auto role = at >= 0 ? list[size_t(at)].role : juce::String();
+        for (int step = 0; step < std::abs(delta); ++step)
+            for (int k = 1; k <= n; ++k)
+            {
+                const int i = wrap(idx + (delta > 0 ? k : -k), n);
+                if (role.isEmpty() || list[size_t(i)].role == role)
+                {
+                    idx = i;
+                    break;
+                }
+            }
         loadSound(list[size_t(idx)], 0, idx);
         return;
     }

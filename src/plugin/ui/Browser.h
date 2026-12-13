@@ -36,10 +36,13 @@ public:
         std::function<void(int bank, int index)> loadKit; // bank: 0.. built-in, PluginProcessor::kUserBank
         std::function<void(const Sound&, int ch, int builtInIndex)> loadSound; // builtInIndex: in presets::sounds(), or -1
         std::function<void()> close;
+        std::function<void(bool on)> previewChanged; // the PREVIEW switch, remembered per user
     };
 
     Browser(Context& ctx, Host host);
     ~Browser() override;
+
+    void setPreviewOn(bool on) { previewOn_ = on; repaint(); }
 
     // Rebuilds the lists (the USER bank may have changed) and puts the cursor on the loaded kit,
     // or on the sound the target channel holds. ch: the target channel for SOUNDS.

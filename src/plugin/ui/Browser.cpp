@@ -900,6 +900,8 @@ void Browser::mouseUp(const juce::MouseEvent& e)
         previewOn_ = !previewOn_;
         if (!previewOn_)
             ctx_.proc.stopPreview();
+        if (host_.previewChanged)
+            host_.previewChanged(previewOn_);
         repaint();
         return;
     }
