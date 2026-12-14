@@ -64,6 +64,11 @@ crop kit 1100 60 340 82 switch
 crop kit 0 154 260 170 kit-left
 crop kit 260 154 394 716 kit-columns
 
+# the master effects with the starting point for techno from chapter 8
+shot master --page 0 --theme red $STUDIO --set master_compressor=40 --set master_drive=25 \
+    --set master_crunch=20 --set master_transients=130
+crop master 0 500 260 230 master
+
 shot channel --page 2 --theme red $STUDIO --hover
 keep channel
 shot plain --page 2 --theme red $STUDIO
@@ -120,6 +125,7 @@ captions = {
     "switch": "The two theme buttons (here black and white, since red is in use) above the page switch.",
     "kit-left": "The left column of the KIT page.",
     "kit-columns": "Two KIT columns. Each has the eight quick controls, level and pan.",
+    "master": "The MASTER FX block set to the starting point for techno. The caption is lit because effects are on.",
     "channel": "A channel page: channel 2 of PUNCHY STUDIO. The mouse rests on FREQ in the NOISE block, so its tooltip shows.",
     "tone": "The TONE block. The wave is d4 DRUM HEAD 4, so Spectra reads OVERTONE TUNE and Timbre reads PARTIALS.",
     "tone-a1": "With A1 SINE the four wave controls have nothing to do, so they are greyed out.",
@@ -156,21 +162,23 @@ kit_dots = [(1, 130, 22, "Status strip: MENU, hit lights, meters, master"),
             (4, 1392, 82, "Theme buttons"),
             (5, 1270, 140, "Page switch: KIT and channels 1 to 6"),
             (6, 140, 240, "Kit actions, echo tempo, MIDI channel"),
-            (7, 130, 720, "Read-out of the last control you touched"),
-            (8, 368, 222, "Channel column: number, name, MIDI note"),
-            (9, 457, 470, "Eight quick controls per channel"),
-            (10, 457, 852, "Level and pan"),
-            (11, 1305, 878, "lloydstellar.nl")]
+            (7, 130, 632, "Master effects"),
+            (8, 245, 752, "Read-out of the last control you touched"),
+            (9, 368, 222, "Channel column: number, name, MIDI note"),
+            (10, 457, 470, "Eight quick controls per channel"),
+            (11, 457, 852, "Level and pan"),
+            (12, 1305, 878, "lloydstellar.nl")]
 ch_dots = [(1, 80, 230, "Channel number and name"),
            (2, 160, 342, "Setup: MIDI note, velocity curve, chromatic, output"),
            (3, 215, 515, "Channel actions"),
-           (4, 560, 165, "TONE: the body of the sound"),
-           (5, 924, 240, "MIX: tone against noise"),
-           (6, 1200, 165, "NOISE: filtered noise and its envelope"),
-           (7, 700, 525, "Tone level drawing"),
-           (8, 1237, 470, "Noise level and filter curve"),
-           (9, 385, 603, "CLICK, DIST, EQ"),
-           (10, 1100, 860, "ECHO and OUTPUT")]
+           (4, 130, 712, "Master effects"),
+           (5, 560, 165, "TONE: the body of the sound"),
+           (6, 924, 240, "MIX: tone against noise"),
+           (7, 1200, 165, "NOISE: filtered noise and its envelope"),
+           (8, 700, 525, "Tone level drawing"),
+           (9, 1237, 470, "Noise level and filter curve"),
+           (10, 385, 603, "CLICK, DIST, EQ"),
+           (11, 1100, 860, "ECHO and OUTPUT")]
 out = src.replace("<!-- tour:kit -->", tour("kit", kit_dots)).replace("<!-- tour:channel -->", tour("channel", ch_dots))
 out = out.replace("@VERSION@", version)
 out = re.sub(r"<!-- shot:([a-z0-9-]+)( [a-z]+)? -->", shot, out)
