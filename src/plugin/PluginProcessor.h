@@ -1,13 +1,14 @@
 #pragma once
 
-// One code base, two plugins (decision 17): Syd Drums (six channels, 215 host parameters, multi-out)
-// and Syd Drums Single (channel 1 only, 37 host parameters, stereo out). SYD_SINGLE selects.
+// One code base, two plugins (decision 17): Syd Drums (six channels, 219 host parameters, multi-out)
+// and Syd Drums Single (channel 1 only, 41 host parameters, stereo out). SYD_SINGLE selects.
 #ifndef SYD_SINGLE
 #define SYD_SINGLE 0
 #endif
 
 #include "EngineBridge.h"
 #include "Kit.h"
+#include "MasterFx.h"
 #include "ParamSpec.h"
 #include "Resampler.h"
 #if !SYD_SINGLE
@@ -238,6 +239,8 @@ private:
 
     syd::EngineBridge bridge_;
     syd::Resampler resampler_;
+    syd::MasterFx masterFx_;                // on the main output, after the resampler (decision 23)
+    syd::MasterFx::Settings masterSettings_; // from the host parameters, audio thread
     int64_t hostPos_ = 0;
     bool freshEngine_ = true; // until the first block after prepareToPlay has applied its settings
 

@@ -9,7 +9,7 @@ The complete list of parameters: per channel, global, and the state that is not 
 - **1 stored field is not a channel host parameter**: Echo BPM. The original plays every echo at channel 1's tempo, so Syd Drums has one global echo tempo instead (decision 17).
 - **5 per-channel settings that are state, not host parameters**: MIDI Note, Velocity Curve, Chromatic, Chromatic MIDI Channel (decision 4) and Output (decision 17).
 - **5 global host parameters**: Master Level, Independent Noise, Echo Sync, Echo Tempo, Echo Division. Global state: MIDI Channel.
-- Host parameter count: 6 x 35 + 5 = **215**.
+- Host parameter count: 6 x 35 + 5 = 215 in version 0.9, plus the four master effects of version 0.10.0 (section 5.1, `master-fx.md`): **219**. Syd Drums Single: 35 - 2 + 4 + 4 = **41** (no Mute, Solo or Independent Noise). JUCE adds a Bypass parameter for the host on top.
 
 ## 2. Column meanings
 
@@ -168,12 +168,16 @@ Full names for list values, for tooltips and the read-out: filter types "Low-pas
 | 3 | `echo_sync` | Echo Sync | SYNC | 0..1 | OFF, ON | ON | event | yes |
 | 4 | `echo_tempo` | Echo Tempo | TEMPO | 0..570 | BPM 30..1000 (D10) | 90 (120 BPM) | event | yes |
 | 5 | `echo_division` | Echo Division | DIVISION | 0..10 (list) | 1/2, 1/4 D, 1/4, 1/4 T, 1/8 D, 1/8, 1/8 T, 1/16 D, 1/16, 1/16 T, 1/32 | 2 (1/4) | event | yes |
+| 6 | `master_compressor` | Master Compressor | COMPRESSOR | 0..100 | OFF, 1% .. 100% | 0 (OFF) | smooth | yes |
+| 7 | `master_drive` | Master Drive | DRIVE | 0..100 | OFF, 1% .. 100% | 0 (OFF) | smooth | yes |
+| 8 | `master_crunch` | Master Crunch | CRUNCH | 0..100 | OFF, 1% .. 100% | 0 (OFF) | smooth | yes |
+| 9 | `master_transients` | Master Transients | TRANSIENTS | 0..200 | -100% .. OFF .. +100% (stored value - 100) | 100 (OFF) | smooth | yes |
 
 Echo Tempo is used when Sync is off, and when Sync is on but the host gives no tempo (Standalone, or a host that is stopped without a tempo). Echo Division is used only when Sync is on; 1/4 is one beat, which is what the original's BPM means. Echo Tempo is part of a kit preset; Sync and Division belong to the user's setup, like Master Level, and are not changed by loading a kit. Behaviour: `echo.md` 2.
 
 Global state (not a host parameter): **MIDI Channel** for the note map, Omni or 1..16, default Omni (`voice.md` 2).
 
-Reserved global numbers: 6..99 for later global parameters; 100..115 for the eight internal macros and 120 for the A/B morph planned for 1.x (PLAN, "Later"). Not used in version 1.
+Numbers 6..9 are the master effects (decision 23, `master-fx.md`), added in version 0.10.0 with version hint 2; like Master Level they belong to the user's setup and are not changed by loading a kit. Reserved global numbers: 10..99 for later global parameters; 100..115 for the eight internal macros and 120 for the A/B morph planned for 1.x (PLAN, "Later"). Not used in version 1.
 
 ### 5.2 Channel parameters
 
@@ -201,7 +205,7 @@ The keys of the stored parameters are the same names as the record fields in sec
 
 ### 5.3 Host list order
 
-Globals first (Master Level, Independent Noise, Echo Sync, Echo Tempo, Echo Division), then channel 1 to 6. Within each channel the order is the same:
+Globals first (Master Level, Independent Noise, Echo Sync, Echo Tempo, Echo Division), then channel 1 to 6, then the master effects (Compressor, Drive, Crunch, Transients; added later, so they come last and the version 0.9 parameters keep their positions). Within each channel the order is the same:
 
 1. The eight quick-page parameters (section 6), in quick-page order.
 2. The rest of TONE: Wave, Spectra, Timbre, Timbre Env, Timbre Decay, Punch, Decay Type, Dec Lo, Bend Time.

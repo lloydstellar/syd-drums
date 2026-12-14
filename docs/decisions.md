@@ -246,3 +246,16 @@ From Erik's first test in Ableton Live on Windows.
 - **Preview**: a click or the up/down keys play the kit or sound on an engine of its own, mixed into the main output; nothing is loaded and the kit, undo history, meters and hit lights stay as they are. A double-click, Enter or LOAD loads it as one undo step.
 - **RANDOM KIT** names the kit "RANDOM KIT" in the header (no bank position or changed dot); undo brings back the preset it came from.
 - TECHNO/ELECTRO's group "Kits" is now called "Clean".
+
+## 23. Master effects for version 0.10.0 (2026-12-14)
+
+Erik asked for master effects in the side column that make the drums sound fuller and harder, with the Drive, Transients, Crunch and Compressor controls of Ableton Live's Drum Buss as the model. They are not part of the original instrument.
+
+- **Four knobs**: COMPRESSOR, DRIVE, CRUNCH and TRANSIENTS, in that signal order (the order Drum Buss uses). Compressor is an amount (0 to 100 %) where Drum Buss has an on/off switch, so all four are knobs. Transients runs from -100 % to +100 % with OFF in the middle; positive values raise attack and sustain, negative values add a little attack and shorten the sustain, as Ableton describes it.
+- **Off by default**, and off means untouched: with all four at OFF the main output is passed through bit for bit, so factory kits and existing projects sound exactly as before. Turning one on fades the effects in over 20 ms; turning the last one off fades them out and bypasses them.
+- **Main output only.** Channels on OUT 1..6 skip the effects. Master Level comes before them and works like an input trim: lower it and Compressor and Drive work less hard.
+- **Our own processing**, written from Ableton's public descriptions (manual, Cycling '74 reference, articles; sources in `docs/spec/master-fx.md`). No numbers for the original device are published, so the voicing was set by measuring renders of factory kits: at 50 % each effect changes the level by a few dB, and the four together at 100 % stay under +2 dBFS on the kits measured. Drive and Crunch run oversampled (4x up to 50 kHz).
+- **Not part of a kit**, like Master Level and Echo Sync: loading a kit or sound keeps them. They are host parameters (`master_compressor`, `master_drive`, `master_crunch`, `master_transients`, global numbers 6 to 9, version hint 2), listed after channel 6 so the positions of the 0.9 parameters stay as they were. Syd Drums now has 219 host parameters and Syd Drums Single 41, plus JUCE's Bypass.
+- **Place**: a MASTER FX block of two rows of two knobs in the side column of every page, above LAST TOUCHED. Its caption is set in the ink while any effect is on, so it shows from every page. In Syd Drums it is marked MAIN OUT.
+- **Meters**: while the effects are active, the main meter and the clip light read the output after them.
+- Left out for now: Drum Buss's distortion types, Trim, Damp, Boom, Output and Dry/Wet.

@@ -22,6 +22,10 @@ enum Target : int
     kEchoSync,
     kEchoTempo,
     kEchoDivision,
+    kMasterCompressor, // master effects (decision 23), not part of the original
+    kMasterDrive,
+    kMasterCrunch,
+    kMasterTransients,
 };
 
 struct ParamDef
@@ -34,6 +38,7 @@ struct ParamDef
     int maxValue;          // range 0..maxValue, step 1
     int defaultValue;
     bool list;             // stepped list parameter with names
+    int version = 1;       // version hint: 1 for the parameters of the first release, higher for later ones
 };
 
 // The 35 channel parameters of one channel in host list order (section 5.3): the quick page
@@ -42,6 +47,10 @@ const std::array<ParamDef, 35>& channelParams();
 
 // The 5 global parameters in host list order (section 5.1).
 const std::array<ParamDef, 5>& globalParams();
+
+// The 4 master effect parameters (decision 23), global, in host list order: after channel 6
+// (section 5.3), so the positions of the version 1 parameters stay as they were.
+const std::array<ParamDef, 4>& masterParams();
 
 // Value names of a list parameter (empty for a number parameter).
 const std::vector<std::string>& listNames(int target);

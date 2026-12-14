@@ -59,6 +59,8 @@ void forEachHostParam(Fn&& fn)
         for (const auto& d : syd::host::channelParams())
             if (!(PluginProcessor::kSingle && (d.target == syd::host::kMute || d.target == syd::host::kSolo)))
                 fn(ch, d);
+    for (const auto& d : syd::host::masterParams())
+        fn(-1, d);
 }
 
 int paramInt(const juce::RangedAudioParameter* p) { return juce::roundToInt(p->convertFrom0to1(p->getValue())); }
@@ -200,7 +202,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout PluginProcessor::createLayou
     juce::AudioProcessorValueTreeState::ParameterLayout layout;
     forEachHostParam([&](int ch, const ParamDef& d)
     {
-        const juce::ParameterID id { paramId(ch, d), 1 };
+        const juce::ParameterID id { paramId(ch, d), d.version };
         const juce::String name = (ch >= 0 && !kSingle) ? juce::String(ch + 1) + " " + toJuce(d.name) : toJuce(d.name);
         const juce::String label = toJuce(d.label);
         if (d.list)
@@ -272,6 +274,7 @@ void PluginProcessor::prepareToPlay(double sampleRate, int)
 {
     resampler_.setup(sampleRate, 2 * kOutputBuses);
     setLatencySamples(resampler_.latency());
+    masterFx_.prepare(sampleRate);
     bridge_.reset(); // a fresh engine with the current settings, so renders repeat exactly
     hostPos_ = 0;
     queueHead_ = queueTail_ = 0;
@@ -320,6 +323,10 @@ void PluginProcessor::syncState()
                 case syd::host::kEchoSync: bridge_.setEchoSync(v != 0); break;
                 case syd::host::kEchoTempo: bridge_.setEchoTempo(v); break;
                 case syd::host::kEchoDivision: bridge_.setEchoDivision(v); break;
+                case syd::host::kMasterCompressor: masterSettings_.compressor = float(v) / 100.0f; break;
+                case syd::host::kMasterDrive: masterSettings_.drive = float(v) / 100.0f; break;
+                case syd::host::kMasterCrunch: masterSettings_.crunch = float(v) / 100.0f; break;
+                case syd::host::kMasterTransients: masterSettings_.transients = float(v - 100) / 100.0f; break;
                 default: bridge_.setParam(hp.ch, syd::Param(hp.target), v); break;
                 }
             }
@@ -518,6 +525,21 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
                 out[c][i] = s[c];
     }
     hostPos_ += n;
+
+    // The master effects on the main output (decision 23). Off, they leave it untouched; on, the
+    // main meter and the clip light read their output.
+    masterFx_.set(masterSettings_);
+    if (masterFx_.active() && out[0] != nullptr && out[1] != nullptr)
+    {
+        masterFx_.process(out[0], out[1], n);
+        float pk = 0;
+        for (int c = 0; c < 2; ++c)
+            for (int i = 0; i < n; ++i)
+                pk = std::max(pk, std::abs(out[size_t(c)][i]));
+        mainPeakRun_ = int64_t(std::min(pk, 1.0f) * 2147483648.0f);
+        if (pk >= 0.999f)
+            clipRun_ = true;
+    }
 
     for (int ch = 0; ch < syd::kNumChannels; ++ch)
         hits_[size_t(ch)] = bridge_.hitCount(ch);

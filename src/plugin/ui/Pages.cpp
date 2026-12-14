@@ -47,6 +47,61 @@ const char* const kVelocityCurves[] = { "LIN", "LOG 1", "LOG 2", "LOG 3", "OFFSE
 } // namespace
 
 //==============================================================================
+MasterPanel::MasterPanel(Context& ctx) : ctx_(ctx)
+{
+    using namespace syd::host;
+    for (const int target : { kMasterCompressor, kMasterDrive, kMasterCrunch, kMasterTransients })
+    {
+        auto k = std::make_unique<Knob>(ctx, -1, target, 42.0f);
+        k->bipolar = target == kMasterTransients;
+        addAndMakeVisible(*k);
+        knobs_.push_back(std::move(k));
+    }
+    shownOn_ = anyOn();
+}
+
+void MasterPanel::resized()
+{
+    const int h = knobs_.front()->preferredHeight();
+    for (size_t i = 0; i < knobs_.size(); ++i)
+        knobs_[i]->setBounds(int(i % 2) * kWidth / 2, 36 + int(i / 2) * (h + 10), kWidth / 2, h);
+}
+
+bool MasterPanel::anyOn() const
+{
+    for (const auto& k : knobs_)
+        if (k->value() != k->defaultValue())
+            return true;
+    return false;
+}
+
+void MasterPanel::refresh()
+{
+    if (anyOn() != shownOn_)
+    {
+        shownOn_ = !shownOn_;
+        repaint(0, 0, getWidth(), 30);
+    }
+}
+
+void MasterPanel::paint(juce::Graphics& g)
+{
+    auto r = getLocalBounds().toFloat();
+    g.setColour(theme::current().secondary);
+    g.fillRect(r.removeFromTop(1.0f));
+    r.removeFromTop(12.0f);
+    const auto caption = r.removeFromTop(15.0f);
+    g.setColour(shownOn_ ? theme::current().ink : theme::current().secondary);
+    drawText(g, "MASTER FX", caption, label(12.0f));
+    // Syd Drums: channels sent to OUT 1..6 skip them
+    if (!PP::kSingle)
+    {
+        g.setColour(theme::current().secondary.withAlpha(0.6f));
+        drawText(g, "MAIN OUT", caption, label(12.0f), juce::Justification::centredRight);
+    }
+}
+
+//==============================================================================
 void Readout::refresh()
 {
     juce::String now;
@@ -803,7 +858,7 @@ KitPage::KitPage(Context& ctx, Actions& actions)
       midiIn_("MIDI IN", "MIDI channel of the note map (all channels: OMNI)", [&c = ctx] { return c.proc.midiChannel(); },
               [&c = ctx](int v) { c.proc.setMidiChannel(v); },
               [](int v) { return v == 0 ? juce::String("OMNI") : juce::String(v); }, 0, 16, 0),
-      readout_(ctx)
+      master_(ctx), readout_(ctx)
 {
     save_.setTooltip("Store the kit in the USER bank");
     random_.setTooltip("A new sound on every channel, drawn from the factory sounds. Undo goes back");
@@ -813,7 +868,7 @@ KitPage::KitPage(Context& ctx, Actions& actions)
     tempo_.usedFn = [&c = ctx] { return c.value(-1, syd::host::kEchoSync) == 0; };
     division_.usedFn = [&c = ctx] { return c.value(-1, syd::host::kEchoSync) != 0; };
     for (juce::Component* c : std::initializer_list<juce::Component*> { &save_, &random_, &undo_, &redo_, &sync_, &division_,
-                                                                         &tempo_, &midiIn_, &readout_ })
+                                                                         &tempo_, &midiIn_, &master_, &readout_ })
         addAndMakeVisible(c);
     for (int ch = 0; ch < PP::kChannels; ++ch)
     {
@@ -833,6 +888,7 @@ void KitPage::resized()
     tempo_.setBounds(division_.getRight() + 6, 110, 70, 18);
     midiIn_.setBounds(28, 142, 204, 18);
     readout_.setBounds(28, getHeight() - 32 - 135, 204, 135); // ends with the columns
+    master_.setBounds(28, readout_.getY() - 14 - MasterPanel::kHeight, MasterPanel::kWidth, MasterPanel::kHeight);
     const float w = (kDesignWidth - 260.0f) / 6.0f;
     for (size_t i = 0; i < columns_.size(); ++i)
     {
@@ -854,6 +910,7 @@ void KitPage::paint(juce::Graphics& g)
 void KitPage::refresh()
 {
     readout_.refresh();
+    master_.refresh();
     midiIn_.refresh();
     undo_.refresh();
     redo_.refresh();
@@ -896,7 +953,7 @@ void LabelledSegments::paint(juce::Graphics& g)
 //==============================================================================
 ChannelPage::ChannelPage(Context& ctx, Actions& actions, int ch)
     : ctx_(ctx), actions_(actions), ch_(ch), presets_("Browse sounds"), random_(PP::kSingle ? "Random sound" : "Random channel"),
-      copy_("Copy"), paste_("Paste"), undo_("Undo"), redo_("Redo"), readout_(ctx), wave_(ctx, ch),
+      copy_("Copy"), paste_("Paste"), undo_("Undo"), redo_("Redo"), master_(ctx), readout_(ctx), wave_(ctx, ch),
       echoSync_(ctx, -1, syd::host::kEchoSync, "SYNC"), echoDivision_(ctx, -1, syd::host::kEchoDivision),
       echoTempo_(ctx, -1, syd::host::kEchoTempo), tone_(ctx, ch),
       noise_(ctx, ch), filterCurve_(ctx, ch)
@@ -959,6 +1016,7 @@ ChannelPage::ChannelPage(Context& ctx, Actions& actions, int ch)
         a->colour = &Palette::ink;
         addAndMakeVisible(*a);
     }
+    addAndMakeVisible(master_);
     addAndMakeVisible(readout_);
 
     // TONE
@@ -1062,21 +1120,22 @@ void ChannelPage::resized()
     for (auto& s : setup_)
     {
         s->setBounds(28, y, 204, 18);
-        y += 23;
+        y += 22;
     }
     if (learn_ != nullptr)
         learn_->setBounds(108, setup_.front()->getY(), learn_->preferredWidth() + 4, 18);
     y += 14;
     presets_.setBounds(28, y, presets_.preferredWidth(), 18);
-    y += 25;
+    y += 24;
     random_.setBounds(28, y, random_.preferredWidth(), 18);
-    y += 25;
+    y += 24;
     copy_.setBounds(28, y, copy_.preferredWidth(), 18);
     paste_.setBounds(copy_.getRight() + 16, y, paste_.preferredWidth(), 18);
-    y += 25;
+    y += 24;
     undo_.setBounds(28, y, undo_.preferredWidth(), 18);
     redo_.setBounds(undo_.getRight() + 16, y, redo_.preferredWidth(), 18);
-    readout_.setBounds(28, 633, 204, 115);
+    readout_.setBounds(28, 680, 204, 78);
+    master_.setBounds(28, readout_.getY() - 14 - MasterPanel::kHeight, MasterPanel::kWidth, MasterPanel::kHeight);
 
     // TONE (x 260..860, y 2..442)
     wave_.setBounds(278, 43, 563, 42);
@@ -1223,6 +1282,7 @@ void ChannelPage::paint(juce::Graphics& g)
 void ChannelPage::refresh()
 {
     readout_.refresh();
+    master_.refresh();
     tone_.refresh();
     noise_.refresh();
     filterCurve_.refresh();

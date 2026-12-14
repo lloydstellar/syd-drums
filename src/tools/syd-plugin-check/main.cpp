@@ -15,6 +15,7 @@
 //
 // Built twice: syd-plugin-check (Syd Drums) and syd-plugin-check-single (Syd Drums Single).
 
+#include "MasterFx.h"
 #include "PluginEditor.h"
 #include "PluginProcessor.h"
 #include "Presets.h"
@@ -485,6 +486,80 @@ void identityChecks()
             }
         }
     checkRt("identity renders");
+}
+
+// The master effects (decision 23): the plugin's main output equals the engine's, resampled, run
+// through syd::MasterFx with the same settings at the same positions; OUT 1..6 never see them.
+void masterFxChecks()
+{
+    std::printf("master effects\n");
+    const Kit& kit = bankKit(0, 17);
+    struct Step
+    {
+        int64_t pos;
+        syd::MasterFx::Settings s;
+    };
+    auto toParams = [](PP& p, const syd::MasterFx::Settings& s)
+    {
+        setParam(p, "master_compressor", juce::roundToInt(s.compressor * 100));
+        setParam(p, "master_drive", juce::roundToInt(s.drive * 100));
+        setParam(p, "master_crunch", juce::roundToInt(s.crunch * 100));
+        setParam(p, "master_transients", juce::roundToInt(s.transients * 100) + 100);
+    };
+    for (double rate : { 44100.0, 96000.0 })
+    {
+        const std::vector<Step> steps = { { 0, { 0.4f, 0.3f, 0.5f, 0.6f } },
+                                          { int64_t(0.7 * rate), { 0.9f, 0, 0.2f, -0.8f } },
+                                          { int64_t(1.3 * rate), {} } }; // off: fades out, then bypassed
+        Run run;
+        run.rate = rate;
+        run.length = int64_t(rate * 2.0);
+        run.hits = standardHits(rate, 2.0);
+        run.setupPlugin = [&](PP& p)
+        {
+            p.loadKit(kit);
+            toParams(p, steps[0].s);
+            if (!PP::kSingle)
+                p.setSetup(PP::kOutput, 1, 2); // channel 2 on OUT 2
+        };
+        run.setupEngine = [&](syd::Engine& e)
+        {
+            loadKitIntoEngine(e, kit);
+            if (!PP::kSingle)
+                e.setOutput(1, 2);
+        };
+        for (size_t i = 1; i < steps.size(); ++i)
+            run.changes.push_back({ steps[i].pos, [&, i](PP& p) { toParams(p, steps[i].s); }, [](syd::Engine&) {} });
+
+        auto ref = renderEngine(run).out;
+        const auto plain = ref;
+        syd::MasterFx fx;
+        fx.prepare(rate);
+        for (size_t i = 0; i < steps.size(); ++i)
+        {
+            const int64_t from = steps[i].pos, to = i + 1 < steps.size() ? steps[i + 1].pos : run.length;
+            fx.set(steps[i].s);
+            fx.process(ref[0].data() + from, ref[1].data() + from, int(to - from));
+        }
+        for (const auto& blocks : std::vector<std::vector<int>> { { 512 }, { 1, 37, 480, 4096, 100, 13 } })
+        {
+            run.blocks = blocks;
+            const auto out = renderPlugin(run);
+            const auto d = compare(out, ref);
+            check(d.count == 0, "main output through the master effects at " + juce::String(rate, 0) + " Hz, blocks "
+                                    + juce::String(blocks[0]) + (blocks.size() > 1 ? " (mixed)" : "") + ": " + describe(d));
+        }
+        const int64_t mid = int64_t(0.5 * rate);
+        check(rms(ref[0], 0, mid) > 1.2 * rms(plain[0], 0, mid), "the effects change the main output");
+        if (!PP::kSingle)
+            check(peakOf(ref[4]) > 0.01, "OUT 2 sounds, without the effects (part of the comparison above)");
+        const int64_t tail = int64_t(1.4 * rate);
+        bool untouched = true;
+        for (int64_t i = tail; i < run.length; ++i)
+            untouched = untouched && ref[0][size_t(i)] == plain[0][size_t(i)];
+        check(untouched, "switched off, the main output is the engine's again, bit for bit");
+    }
+    checkRt("master effects");
 }
 
 // A kit with channel 1 sounding a plain tone (no noise, no click), the rest silent.
@@ -1377,6 +1452,7 @@ int main(int argc, char** argv)
             identityChecks();
         kitLoadChecks();
         featureChecks();
+        masterFxChecks();
         stateChecks();
         burstCheck();
         previewChecks();

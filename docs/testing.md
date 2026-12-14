@@ -4,7 +4,7 @@ This page lists what is checked before a release and how to run the checks yours
 
 ## The sound engine
 
-The engine runs at the original instrument's sample rate (38,085.9375 Hz) in integer arithmetic. Every part of it (noise and filter, envelopes, the 40 tone waves, click, distortion, EQ, echo, mute groups) was compared sample for sample with a reference of the original instrument, kept outside this repository. All 389 factory and artist programs, 120 random patches and the wave changes made while a note sounds came out identical. The unit tests in `tests/` check the parts the original does not have, such as sample-accurate note starts, echo repeats on the exact tempo grid and independent noise per channel.
+The engine runs at the original instrument's sample rate (38,085.9375 Hz) in integer arithmetic. Every part of it (noise and filter, envelopes, the 40 tone waves, click, distortion, EQ, echo, mute groups) was compared sample for sample with a reference of the original instrument, kept outside this repository. All 389 factory and artist programs, 120 random patches and the wave changes made while a note sounds came out identical. The unit tests in `tests/` check the parts the original does not have, such as sample-accurate note starts, echo repeats on the exact tempo grid and independent noise per channel. They also cover the master effects of version 0.10.0: the oversampling filters (flat to 0.44 of the sample rate, images at least 90 dB down for content up to 0.3 of it), the bypass (all off leaves the signal untouched), block-size independence, no click when an effect is switched on, and what each control does to test signals.
 
 ```sh
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
@@ -25,6 +25,7 @@ The same program checks:
 - A kit change while channels are ringing: the old wave fades out in about 27 ms without a click, and nothing keeps sounding afterwards.
 - Saving and restoring the plugin state, a state from the other plugin being ignored, and kits stored in the USER bank (in a temporary folder, never your own bank).
 - The preview of the preset browser: a sound or kit you click plays without changing the kit, the undo history, the hit lights or the meters; it stops by itself once it is silent, fades out in about 7 ms when stopped, and afterwards the plugin sounds exactly like one that never played a preview.
+- The master effects: with Compressor, Drive, Crunch and Transients turned on and changed while the kit plays, the main output must equal the engine's output run through the same effects, sample for sample, at 44.1 and 96 kHz and with any block sizes. A channel on its own output stays untouched, and once the effects are off again the main output is the engine's, bit for bit.
 - Real-time safety: while the audio is processed, the program counts every memory allocation and every lock. There must be none, even with 2,000 notes arriving in the same sample.
 
 `syd-ui-snapshot --selftest` adds the parameter list, the names hosts show, the latency at each sample rate, and RANDOM KIT: the kit is then called RANDOM KIT (also after saving and reopening), and undo brings back the kit and name from before.
@@ -39,6 +40,6 @@ Both plugins also pass `pluginval` at strictness level 10 (VST3 and LV2) and Ste
 
 ## CPU load
 
-`syd-plugin-check --cpu` measures the audio processing with all six channels on one wave, each channel hit every 60 ms. On an Intel Core i7-1195G7 laptop (December 2026) the heaviest wave (A5) takes about 5.8 % of one core at 48 kHz and 6.4 % at 96 kHz, whatever the host block size from 32 to 1024 samples. A kit with nothing sounding takes about 2.3 %.
+`syd-plugin-check --cpu` measures the audio processing with all six channels on one wave, each channel hit every 60 ms. On an Intel Core i7-1195G7 laptop (December 2026) the heaviest wave (A5) takes about 5.8 % of one core at 48 kHz and 6.4 % at 96 kHz, whatever the host block size from 32 to 1024 samples. A kit with nothing sounding takes about 2.3 %. The master effects add about 1.3 % of one core at 44.1 kHz with all four on (measured with `syd-render --rate`; Drive alone about 0.7 %), and nothing when they are off.
 
 `syd-plugin-check --ui-cpu` (under `xvfb-run -a` on Linux) measures the open editor. With meters and hit lights moving it takes about 4 % of one core, and about 1.5 % when nothing plays.

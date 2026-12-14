@@ -136,6 +136,17 @@ const std::array<ParamDef, 5>& globalParams()
     return defs;
 }
 
+const std::array<ParamDef, 4>& masterParams()
+{
+    static const std::array<ParamDef, 4> defs { {
+        { kMasterCompressor, 6, "master_compressor", "Master Compressor", "COMPRESSOR", 100, 0, false, 2 },
+        { kMasterDrive, 7, "master_drive", "Master Drive", "DRIVE", 100, 0, false, 2 },
+        { kMasterCrunch, 8, "master_crunch", "Master Crunch", "CRUNCH", 100, 0, false, 2 },
+        { kMasterTransients, 9, "master_transients", "Master Transients", "TRANSIENTS", 200, 100, false, 2 },
+    } };
+    return defs;
+}
+
 const std::vector<std::string>& listNames(int target)
 {
     static const std::vector<std::string> none;
@@ -292,6 +303,10 @@ std::string displayText(int target, int v, const DisplayContext& ctx)
     case int(Param::Pan): return v < 20 ? "L" + number(20 - v) : v == 20 ? "C" : "R" + number(v - 20);
     case kMasterLevel: return levelText(v, 127);
     case kEchoTempo: return fmt("%.0f BPM", echoBpm(v));
+    case kMasterCompressor:
+    case kMasterDrive:
+    case kMasterCrunch: return v <= 0 ? "OFF" : number(v) + "%";
+    case kMasterTransients: return v == 100 ? "OFF" : signedNumber(v - 100) + "%";
     default: return number(v); // Spectra, Timbre, Timbre Env, Timbre Decay
     }
 }
@@ -313,7 +328,9 @@ int valueFromText(int target, int maxValue, std::string_view text, const Display
     char* end = nullptr;
     const long n = std::strtol(s.c_str(), &end, 10);
     if (end == s.c_str())
-        return 0;
+        return target == kMasterTransients ? 100 : 0;
+    if (target == kMasterTransients) // typed as shown: -100 .. +100
+        return int(std::clamp<long>(n + 100, 0, maxValue));
     return int(std::clamp<long>(n, 0, maxValue));
 }
 } // namespace syd::host

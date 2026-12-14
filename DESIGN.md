@@ -259,7 +259,7 @@ The strip, menus, alerts and tooltips stay dark in every theme, so the hit light
 
 A fixed canvas of 1440 x 900, scaled as a whole. From the top: the status strip (44 px), the header (92 px plus a 16 px gap on KIT, 76 px on channel pages) closed by a 2 px white rule, then the page.
 
-The left column is always 260 px wide with a 28 px gutter and holds the actions, setup rows and, at the bottom, the read-out. On the KIT page the remaining 1180 px is split into six equal columns (about 196.7 px each), each opened by a 1 px hairline, with a 14 px inset; the eight quick knobs sit in two sub-columns 8 px apart, on a 128 px row pitch starting at y 178. On a channel page the blocks follow signal flow: TONE (600 px), MIX (130 px), NOISE (450 px) in the top band (440 px high), then CLICK, DIST, EQ, ECHO, OUTPUT across the bottom band at widths 1 : 1.25 : 1 : 1 : 1.25. Blocks are inset 18 px and divided by hairlines on their right and bottom edges.
+The left column is always 260 px wide with a 28 px gutter and holds the actions, setup rows and, at the bottom, the MASTER FX block with the read-out under it (14 px apart). On the KIT page the remaining 1180 px is split into six equal columns (about 196.7 px each), each opened by a 1 px hairline, with a 14 px inset; the eight quick knobs sit in two sub-columns 8 px apart, on a 128 px row pitch starting at y 178. On a channel page the blocks follow signal flow: TONE (600 px), MIX (130 px), NOISE (450 px) in the top band (440 px high), then CLICK, DIST, EQ, ECHO, OUTPUT across the bottom band at widths 1 : 1.25 : 1 : 1 : 1.25. Blocks are inset 18 px and divided by hairlines on their right and bottom edges.
 
 The status strip uses 160 px cells from x 260, one per channel, with the master section after a divider at x 1220. The `lloydstellar.nl` link sits bottom right. The theme squares (14 px, 8 px apart) end at x 1412, 12 px above the page switch.
 
@@ -282,7 +282,7 @@ Square corners on every rectangle: toggles, segments, the page switch, the wave 
 ## Components
 
 ### Knob
-The workhorse: a flat white arc on red. Track arc in Track, value arc in white from the 7:30 position (from 12 o'clock for bipolar knobs such as Bend; a 2 px tick marks zero). Label below in pale red (white on hover), value below that in white. Diameters: 54 px default, 60 px for KIT quick knobs, 58 px in the channel page's bottom band. Drag (Shift for fine), wheel, double-click resets, click the value to type, right-click for the menu with the host's entries (decision 14). When the wave does not use the parameter, the whole knob draws at 35 % opacity.
+The workhorse: a flat white arc on red. Track arc in Track, value arc in white from the 7:30 position (from 12 o'clock for bipolar knobs such as Bend; a 2 px tick marks zero). Label below in pale red (white on hover), value below that in white. Diameters: 54 px default, 60 px for KIT quick knobs, 58 px in the channel page's bottom band, 42 px in the MASTER FX block. Drag (Shift for fine), wheel, double-click resets, click the value to type, right-click for the menu with the host's entries (decision 14). When the wave does not use the parameter, the whole knob draws at 35 % opacity.
 
 ### Toggle Box (M, S, GROUP)
 Square box 20 px high, text padded 8 px a side. Off: 1 px pale outline (white on hover), white text. On: white fill, text in the column's ground colour.
@@ -301,6 +301,9 @@ Signature component. A huge numeral, then the head row (the channel name and the
 
 ### Read-out
 A 1 px pale rule, the line "LAST TOUCHED · <parameter>" in pale label type, then the value in Michroma 34 px with its unit at half size.
+
+### Master FX
+The four master effects (decision 23) in the side column of every page, 204 x 208 px, built like the read-out: a 1 px pale rule, the caption "MASTER FX" in label type 12 px (pale while every effect is off, the ink while any is on) with "MAIN OUT" right-aligned at 60 % in Syd Drums, then two rows of two 42 px knobs (COMPRESSOR, DRIVE / CRUNCH, TRANSIENTS, in signal order) in 102 px cells, 10 px between the rows. Transients is bipolar. On the KIT page the block ends 14 px above the read-out; on a channel page the read-out moves down to y 680 to make room.
 
 ### Block
 A channel page section: Michroma title at top left, an optional pale right-aligned note in Barlow SemiBold 15 px, hairlines on the right and bottom.

@@ -20,6 +20,12 @@ const ParamDef* findDef(int target, bool& global)
             global = true;
             return &d;
         }
+    for (const auto& d : syd::host::masterParams())
+        if (d.target == target)
+        {
+            global = true;
+            return &d;
+        }
     for (const auto& d : syd::host::channelParams())
         if (d.target == target)
         {

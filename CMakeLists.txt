@@ -19,6 +19,7 @@ option(SYD_BUILD_TESTS "Build the unit tests and syd-render" ON)
 # The engine: plain C++20, no JUCE. Runs at the original rate in integer arithmetic.
 add_library(syd_core STATIC
     src/core/Click.cpp
+    src/core/MasterFx.cpp
     src/core/Echo.cpp
     src/core/Engine.cpp
     src/core/Noise.cpp
@@ -51,6 +52,7 @@ if(SYD_BUILD_TESTS)
 
     add_executable(syd_tests
         tests/test_main.cpp
+        tests/test_masterfx.cpp
         tests/test_fixed.cpp
         tests/test_noise.cpp
         tests/test_program.cpp

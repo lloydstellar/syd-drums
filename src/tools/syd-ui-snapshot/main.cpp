@@ -117,7 +117,7 @@ int selfTest()
 
     auto procOwner = std::make_unique<PluginProcessor>();
     auto& proc = *procOwner;
-    const int expected = PluginProcessor::kSingle ? 37 : 215;
+    const int expected = PluginProcessor::kSingle ? 41 : 219;
     check(proc.getParameters().size() == expected, "host parameter count " + juce::String(proc.getParameters().size()));
 
     // names, IDs and list order
@@ -134,13 +134,28 @@ int selfTest()
         const int quickStart = 5; // after the five globals
         auto* p = dynamic_cast<juce::AudioProcessorParameterWithID*>(proc.getParameters()[quickStart]);
         check(p != nullptr && p->getParameterID() == "c1_tone_pitch", "channel 1 starts with the quick page");
-        auto* last = dynamic_cast<juce::AudioProcessorParameterWithID*>(proc.getParameters().getLast());
-        check(last != nullptr && last->getParameterID() == "c6_solo", "the list ends with c6_solo");
+        auto* solo = dynamic_cast<juce::AudioProcessorParameterWithID*>(proc.getParameters()[proc.getParameters().size() - 5]);
+        check(solo != nullptr && solo->getParameterID() == "c6_solo", "channel 6 ends with c6_solo, before the master effects");
+    }
+    // the master effects come last, in signal order, with version hint 2; every other parameter has 1
+    {
+        const juce::StringArray masterIds { "master_compressor", "master_drive", "master_crunch", "master_transients" };
+        const int at = proc.getParameters().size() - 4;
+        for (int i = 0; i < 4; ++i)
+        {
+            auto* p = dynamic_cast<juce::AudioProcessorParameterWithID*>(proc.getParameters()[at + i]);
+            check(p != nullptr && p->getParameterID() == masterIds[i], masterIds[i] + " at the end of the list");
+        }
+        auto* transients = proc.params.getParameter("master_transients");
+        check(transients != nullptr && transients->getCurrentValueAsText() == "OFF", "Master Transients default reads OFF");
+        check(transients != nullptr && transients->getText(transients->convertTo0to1(70.0f), 32) == "-30%", "Master Transients shows -30%");
+        auto* drive = proc.params.getParameter("master_drive");
+        check(drive != nullptr && drive->getText(drive->convertTo0to1(35.0f), 32) == "35%", "Master Drive shows 35%");
     }
     for (auto* param : proc.getParameters())
         if (auto* withId = dynamic_cast<juce::AudioProcessorParameterWithID*>(param))
-            if (withId->getVersionHint() != 1)
-                check(false, withId->getParameterID() + " has version hint 1");
+            if (withId->getVersionHint() != (withId->getParameterID().startsWith("master_") && withId->getParameterID() != "master_level" ? 2 : 1))
+                check(false, withId->getParameterID() + " has the right version hint");
 
     // state round trip: parameters and setup
     const auto filterId = PluginProcessor::kSingle ? juce::String("noise_filter_type") : juce::String("c2_noise_filter_type");

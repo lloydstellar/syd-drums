@@ -14,6 +14,7 @@ This folder describes the Syd Drums sound engine well enough to build it from sc
 | `click.md` | The click generator and its 36 types |
 | `echo.md` | The re-trigger echo: tempo grid, feedback curve, repeat counts, mute group interaction |
 | `effects-and-output.md` | Mix law, distortion (driv, Srr, rinG), click insertion, EQ, level, pan, master, smoothing, output scaling and clipping, multi-out, resampling |
+| `master-fx.md` | The master effects on the main output (Compressor, Drive, Crunch, Transients): not part of the original, added in version 0.10.0 (decision 23) |
 | `tone-common.md` | What all tone models share: wave list, pitch, bend, punch, velocity terms, amplitude and timbre envelopes, Dec Lo, retrigger, Mix tone gain, random variation, the shared sine table |
 | `tone-analog.md` | A1..A6 |
 | `tone-tbridge-ring.md` | t1, r1, r2 |

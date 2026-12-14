@@ -1,10 +1,14 @@
 #include "WavWriter.h"
 
 #include <cstdio>
+#include <cstring>
 
 namespace syd
 {
-bool writeWav32(const std::string& path, const std::vector<int32_t>& lr, int rate, const std::string& comment)
+namespace
+{
+// format 1: PCM, 3: IEEE float; 32-bit words either way
+bool writeWords(const std::string& path, const std::vector<uint32_t>& lr, int rate, const std::string& comment, uint16_t format)
 {
     FILE* f = std::fopen(path.c_str(), "wb");
     if (!f)
@@ -27,7 +31,7 @@ bool writeWav32(const std::string& path, const std::vector<int32_t>& lr, int rat
     std::fwrite("WAVE", 1, 4, f);
     std::fwrite("fmt ", 1, 4, f);
     u32(16);
-    u16(1); // PCM
+    u16(format);
     u16(2);
     u32(uint32_t(rate));
     u32(uint32_t(rate) * 8);
@@ -43,8 +47,21 @@ bool writeWav32(const std::string& path, const std::vector<int32_t>& lr, int rat
         std::fputc(0, f);
     std::fwrite("data", 1, 4, f);
     u32(dataLen);
-    for (int32_t s : lr)
-        u32(uint32_t(s));
+    for (uint32_t s : lr)
+        u32(s);
     return std::fclose(f) == 0;
+}
+} // namespace
+
+bool writeWav32(const std::string& path, const std::vector<int32_t>& lr, int rate, const std::string& comment)
+{
+    return writeWords(path, std::vector<uint32_t>(lr.begin(), lr.end()), rate, comment, 1);
+}
+
+bool writeWavFloat(const std::string& path, const std::vector<float>& lr, int rate, const std::string& comment)
+{
+    std::vector<uint32_t> words(lr.size());
+    std::memcpy(words.data(), lr.data(), lr.size() * sizeof(float));
+    return writeWords(path, words, rate, comment, 3);
 }
 } // namespace syd

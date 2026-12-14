@@ -42,6 +42,25 @@ private:
     juce::String shown_;
 };
 
+// The master effects in the side column (decision 23): Compressor, Drive, Crunch and Transients
+// on the main output, in signal order as two rows of two knobs, under a hairline and a caption
+// in the read-out's style. The same on every page.
+class MasterPanel final : public juce::Component
+{
+public:
+    explicit MasterPanel(Context& ctx);
+    void paint(juce::Graphics&) override;
+    void resized() override;
+    void refresh(); // the caption is set in the ink while any effect is on
+    static constexpr int kWidth = 204, kHeight = 208;
+
+private:
+    bool anyOn() const;
+    Context& ctx_;
+    std::vector<std::unique_ptr<Knob>> knobs_;
+    bool shownOn_ = false;
+};
+
 class StatusStrip final : public juce::Component, public juce::TooltipClient
 {
 public:
@@ -169,6 +188,7 @@ private:
     ToggleBox sync_;
     ValueText division_, tempo_;
     SetupRow midiIn_;
+    MasterPanel master_;
     Readout readout_;
     std::vector<std::unique_ptr<KitColumn>> columns_;
 };
@@ -210,6 +230,7 @@ private:
     std::vector<std::unique_ptr<SetupRow>> setup_;
     std::unique_ptr<ActionText> learn_;
     ActionText presets_, random_, copy_, paste_, undo_, redo_;
+    MasterPanel master_;
     Readout readout_;
     WaveSelector wave_;
     std::vector<std::unique_ptr<Knob>> knobs_;

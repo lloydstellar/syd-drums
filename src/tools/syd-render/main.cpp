@@ -17,12 +17,16 @@
 //                      order, instead of the engine's own generator (tone-common.md 11)
 //   --dump-state       print the derived control words of every channel after loading
 //   --dump-tables      print the generated lookup tables and exit
+//   --rate HZ          resample the main output to HZ (as the plugin does, latency included) and
+//                      write it as 32-bit float; only then do the master effect keys apply
 //
 // Keys for --set and --at: the globals master_level, noise_independent, echo_sync, echo_tempo,
 // echo_division, host_bpm (0 = no host tempo) and midi_channel, and per channel c<1..6>_<key> with
 // the keys of docs/spec/parameters.md 5.2 (c1_eq_gain, c3_dist_amount, ...), plus c<n>_mute,
 // c<n>_solo, c<n>_output (0 = MAIN, 1..6), c<n>_velocity_curve, c<n>_midi_note and
 // bus<1..6>_enabled. tone_wave takes the host list index. Hits use MIDI velocity 1..127.
+// With --rate also master_compressor, master_drive and master_crunch (0..100) and
+// master_transients (0..200, 100 = off), the master effects (docs/spec/master-fx.md).
 //
 // --inject format: little-endian, per frame six records (channels 1..6) of 16 bytes:
 //   int64 tone accumulator, int16 noise tap word, int16 noise shift (0..16), int16 click word,
@@ -32,7 +36,9 @@
 // The output WAV is stereo signed 32-bit; its header says 38086 Hz.
 
 #include "Engine.h"
+#include "MasterFx.h"
 #include "Program.h"
+#include "Resampler.h"
 #include "Tables.h"
 #include "WavWriter.h"
 
@@ -57,7 +63,7 @@ void usage()
                  "                  [--at FRAME:KEY=VALUE ...] [--hits \"t:ch:vel,...\"] [--seconds S | --frames N]\n"
                  "                  [--reference] [--no-serialise] [--noise-state N] [--tone-random FILE]\n"
                  "                  [--inject FILE] [--tap sum|dist|tail|eq=FILE ...]\n"
-                 "                  [--bus-out PREFIX] [--dump-state] [--dump-tables] [--out out.wav]\n"
+                 "                  [--bus-out PREFIX] [--dump-state] [--dump-tables] [--rate HZ] [--out out.wav]\n"
                  "See the comment at the top of src/tools/syd-render/main.cpp for the formats.\n");
 }
 
@@ -231,6 +237,8 @@ int main(int argc, char** argv)
     long frames = -1;
     bool reference = false, wantState = false, noSerialise = false;
     long noiseState = -1;
+    double hostRate = 0;
+    MasterFx::Settings masterFx;
     std::string randomPath;
     std::vector<std::pair<std::string, int>> settings;
     std::vector<Change> changes;
@@ -272,6 +280,8 @@ int main(int argc, char** argv)
             injectPath = next();
         else if (a == "--bus-out")
             busPrefix = next();
+        else if (a == "--rate")
+            hostRate = std::atof(next().c_str());
         else if (a == "--dump-state")
             wantState = true;
         else if (a == "--dump-tables")
@@ -288,7 +298,16 @@ int main(int argc, char** argv)
                 std::fprintf(stderr, "--set needs KEY=VALUE\n");
                 return 2;
             }
-            settings.emplace_back(k, v);
+            if (k == "master_compressor")
+                masterFx.compressor = std::clamp(v, 0, 100) / 100.0f;
+            else if (k == "master_drive")
+                masterFx.drive = std::clamp(v, 0, 100) / 100.0f;
+            else if (k == "master_crunch")
+                masterFx.crunch = std::clamp(v, 0, 100) / 100.0f;
+            else if (k == "master_transients")
+                masterFx.transients = (std::clamp(v, 0, 200) - 100) / 100.0f;
+            else
+                settings.emplace_back(k, v);
         }
         else if (a == "--at")
         {
@@ -503,7 +522,56 @@ int main(int argc, char** argv)
     engine.setToneRandom(nullptr);
     const std::string comment = std::string("Syd Drums syd-render") + (reference ? " (reference mode)" : "")
                                 + ". Fs = 78 MHz / 2048 = 38085.9375 Hz";
-    if (!outPath.empty() && !writeWav32(outPath, main, 38086, comment))
+    if (masterFx.any() && hostRate <= 0)
+    {
+        std::fprintf(stderr, "the master effects need --rate\n");
+        return 2;
+    }
+    if (hostRate > 0)
+    {
+        // as the plugin: the resampler, then the master effects on the main output
+        Resampler rs;
+        rs.setup(hostRate, 2);
+        const int64_t n = int64_t(main.size() / 2) * rs.ratioL() / rs.ratioM();
+        std::vector<float> host(static_cast<size_t>(n) * 2);
+        std::vector<float> l(static_cast<size_t>(n)), r(static_cast<size_t>(n));
+        size_t frame = 0;
+        constexpr float scale = 1.0f / 2147483648.0f;
+        for (int64_t k = 0; k < n; ++k)
+        {
+            while (rs.framesPushed() < rs.framesNeeded())
+            {
+                float v[2] = { 0, 0 };
+                if (frame < main.size() / 2)
+                {
+                    v[0] = float(main[2 * frame]) * scale;
+                    v[1] = float(main[2 * frame + 1]) * scale;
+                }
+                ++frame;
+                rs.push(v);
+            }
+            float s2[2];
+            rs.pull(s2);
+            l[size_t(k)] = s2[0];
+            r[size_t(k)] = s2[1];
+        }
+        MasterFx fxm;
+        fxm.prepare(rs.hostRate());
+        fxm.set(masterFx);
+        for (int64_t at = 0; at < n; at += 512)
+            fxm.process(l.data() + at, r.data() + at, int(std::min<int64_t>(512, n - at)));
+        for (int64_t k = 0; k < n; ++k)
+        {
+            host[size_t(2 * k)] = l[size_t(k)];
+            host[size_t(2 * k + 1)] = r[size_t(k)];
+        }
+        if (!outPath.empty() && !writeWavFloat(outPath, host, rs.hostRate(), "Syd Drums syd-render, resampled"))
+        {
+            std::fprintf(stderr, "cannot write %s\n", outPath.c_str());
+            return 1;
+        }
+    }
+    else if (!outPath.empty() && !writeWav32(outPath, main, 38086, comment))
     {
         std::fprintf(stderr, "cannot write %s\n", outPath.c_str());
         return 1;
