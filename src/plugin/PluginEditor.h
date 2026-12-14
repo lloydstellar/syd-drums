@@ -52,7 +52,7 @@ public:
 
     // For the snapshot tool: lit hit lights and meters, and optionally a hovered control with
     // its tooltip. browserEntry >= 0: the browser's cursor on that entry.
-    void snapshotDemo(bool hover, int browserEntry = -1);
+    void snapshotDemo(bool hover, int browserEntry = -1, const juce::String& hoverId = {});
 
     // Switches the colour theme (decision 21) of every open editor of this plugin; persist
     // remembers it for the user in Interface.settings (the tools don't).

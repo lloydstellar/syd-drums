@@ -7,6 +7,7 @@
 //       --solo N     solo channel N (1..6) first
 //       --noname N   clear channel N's name (1..6), to show the wave in its place
 //       --hover      show a hovered control with its tooltip
+//       --hover-on ID  the same for the control of host parameter ID, e.g. master_drive
 //       --browser kits|sounds   the preset browser open on that tab (over the page of --page)
 //       --entry N    with --browser: the cursor on the N-th entry of the list
 //       --theme T    red, black or white (decision 21; default: the user's choice); not remembered
@@ -473,6 +474,7 @@ int main(int argc, char** argv)
     float scale = 1.0f;
     int page = 0, width = 1440, mute = 0, solo = 0, noname = 0, browser = -1, entry = -1;
     bool hover = false;
+    juce::String hoverId;
     juce::String themeName; // empty: the theme the user chose last
     int kitBank = -1, kitIndex = 0;
     juce::StringArray sets;
@@ -491,6 +493,11 @@ int main(int argc, char** argv)
             noname = juce::String(argv[++i]).getIntValue();
         else if (a == "--hover")
             hover = true;
+        else if (a == "--hover-on" && i + 1 < argc)
+        {
+            hover = true;
+            hoverId = argv[++i];
+        }
         else if (a == "--browser" && i + 1 < argc)
             browser = juce::String(argv[++i]) == "sounds" ? 1 : 0;
         else if (a == "--entry" && i + 1 < argc)
@@ -554,7 +561,7 @@ int main(int argc, char** argv)
         ed->showPage(page);
         if (browser >= 0)
             ed->openBrowser(browser, juce::jmax(0, page - 1));
-        ed->snapshotDemo(hover, entry);
+        ed->snapshotDemo(hover, entry, hoverId);
     }
     const auto image = editor->createComponentSnapshot(editor->getLocalBounds(), true, scale > 0.0f ? scale : 1.0f);
     juce::File file = juce::File::getCurrentWorkingDirectory().getChildFile(arg);

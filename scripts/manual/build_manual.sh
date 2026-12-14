@@ -64,10 +64,13 @@ crop kit 1100 60 340 82 switch
 crop kit 0 154 260 170 kit-left
 crop kit 260 154 394 716 kit-columns
 
-# the master effects with the starting point for techno from chapter 8
-shot master --page 0 --theme red $STUDIO --set master_compressor=40 --set master_drive=25 \
-    --set master_crunch=20 --set master_transients=130
-crop master 0 500 260 230 master
+# the master effects: all off, and the starting point for techno from chapter 8 with the mouse
+# on DRIVE (tooltip, and the read-out below)
+shot master-off --page 0 --theme red $STUDIO
+crop master-off 0 490 260 330 master-off
+shot master-on --page 0 --theme red $STUDIO --set master_compressor=40 --set master_drive=25 \
+    --set master_crunch=20 --set master_transients=130 --hover-on master_drive
+crop master-on 0 490 260 330 master-on
 
 shot channel --page 2 --theme red $STUDIO --hover
 keep channel
@@ -125,7 +128,8 @@ captions = {
     "switch": "The two theme buttons (here black and white, since red is in use) above the page switch.",
     "kit-left": "The left column of the KIT page.",
     "kit-columns": "Two KIT columns. Each has the eight quick controls, level and pan.",
-    "master": "The MASTER FX block set to the starting point for techno. The caption is lit because effects are on.",
+    "master-off": "MASTER FX as it starts: all four effects OFF. The caption is dimmed and the sound is the engine's own.",
+    "master-on": "The starting point for techno, with the mouse on DRIVE. The caption is lit, and the read-out shows the last control touched.",
     "channel": "A channel page: channel 2 of PUNCHY STUDIO. The mouse rests on FREQ in the NOISE block, so its tooltip shows.",
     "tone": "The TONE block. The wave is d4 DRUM HEAD 4, so Spectra reads OVERTONE TUNE and Timbre reads PARTIALS.",
     "tone-a1": "With A1 SINE the four wave controls have nothing to do, so they are greyed out.",

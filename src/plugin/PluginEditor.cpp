@@ -319,7 +319,7 @@ void PluginEditor::timerCallback()
     proc_.collectPreviews();
 }
 
-void PluginEditor::snapshotDemo(bool hover, int browserEntry)
+void PluginEditor::snapshotDemo(bool hover, int browserEntry, const juce::String& hoverId)
 {
     // the level drawings of the page shown, rendered before the snapshot is taken
     for (int pass = 0; pass < 2; ++pass)
@@ -347,7 +347,8 @@ void PluginEditor::snapshotDemo(bool hover, int browserEntry)
     };
     const int want = int(syd::Param::NoiseFilterFreq);
     for (auto* c : ctx_.controls)
-        if (visible(c) && c->target() == want)
+        if (visible(c) && (hoverId.isEmpty() ? c->target() == want
+                                             : c->parameter() != nullptr && c->parameter()->paramID == hoverId))
         {
             c->setHover(true);
             const auto centre = c->getScreenBounds().getCentre();
