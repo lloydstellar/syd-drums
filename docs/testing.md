@@ -28,7 +28,7 @@ The same program checks:
 - The master effects: with Compressor, Drive, Crunch and Transients turned on and changed while the kit plays, the main output must equal the engine's output run through the same effects, sample for sample, at 44.1 and 96 kHz and with any block sizes. A channel on its own output stays untouched, and once the effects are off again the main output is the engine's, bit for bit.
 - Real-time safety: while the audio is processed, the program counts every memory allocation and every lock. There must be none, even with 2,000 notes arriving in the same sample.
 
-`syd-ui-snapshot --selftest` adds the parameter list, the names hosts show, the latency at each sample rate, and RANDOM KIT: the kit is then called RANDOM KIT (also after saving and reopening), and undo brings back the kit and name from before.
+`syd-ui-snapshot --selftest` adds the parameter list, the names hosts show, the latency at each sample rate, and RANDOM KIT: the kit is then called RANDOM KIT (also after saving and reopening), and undo brings back the kit and name from before. It also checks that the fonts and the logo are freed when the last plugin window closes. In 0.10.0 and earlier they stayed loaded until the host unloaded the plugin, and on Windows that crashed Cubase and FL Studio when a project was closed.
 
 ```sh
 cmake -S . -B out/plugin -G Ninja -DCMAKE_BUILD_TYPE=Release -DSYD_BUILD_PLUGIN=ON

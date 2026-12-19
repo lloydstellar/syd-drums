@@ -96,19 +96,43 @@ juce::Array<theme::Listener*>& listeners()
 }
 juce::Typeface::Ptr load(const char* data, int size) { return juce::Typeface::createSystemTypefaceFor(data, size_t(size)); }
 
-struct Faces
+// The logo file is white type on exactly #B9031A. Each pixel is red + a * (white - red); a,
+// found per pixel by least squares over the three channels, becomes the mask's alpha, so the
+// anti-aliased edges keep their exact blend in every theme.
+juce::Image logoMask()
+{
+    const auto src = juce::ImageCache::getFromMemory(SydUiData::syddrumslogo_png, SydUiData::syddrumslogo_pngSize);
+    if (!src.isValid())
+        return {};
+    juce::Image mask(juce::Image::SingleChannel, src.getWidth(), src.getHeight(), false);
+    const juce::Image::BitmapData in(src, juce::Image::BitmapData::readOnly);
+    juce::Image::BitmapData out(mask, juce::Image::BitmapData::writeOnly);
+    constexpr float r0 = 185.0f, g0 = 3.0f, b0 = 26.0f;
+    constexpr float dr = 255.0f - r0, dg = 255.0f - g0, db = 255.0f - b0;
+    constexpr float norm = 1.0f / (dr * dr + dg * dg + db * db);
+    for (int y = 0; y < src.getHeight(); ++y)
+        for (int x = 0; x < src.getWidth(); ++x)
+        {
+            const auto c = in.getPixelColour(x, y);
+            const float a = ((float(c.getRed()) - r0) * dr + (float(c.getGreen()) - g0) * dg + (float(c.getBlue()) - b0) * db) * norm;
+            *out.getPixelPointer(x, y) = juce::uint8(juce::jlimit(0, 255, juce::roundToInt(a * 255.0f)));
+        }
+    return mask;
+}
+} // namespace
+
+// Never in a static: see LookAndFeel::resources_. Without an open editor, display() and label()
+// load the fonts for the call (the tools).
+struct Resources
 {
     juce::Typeface::Ptr michroma = load(SydUiData::MichromaRegular_ttf, SydUiData::MichromaRegular_ttfSize);
     juce::Typeface::Ptr medium = load(SydUiData::BarlowCondensedMedium_ttf, SydUiData::BarlowCondensedMedium_ttfSize);
     juce::Typeface::Ptr semiBold = load(SydUiData::BarlowCondensedSemiBold_ttf, SydUiData::BarlowCondensedSemiBold_ttfSize);
-
-    static Faces& get()
-    {
-        static Faces faces;
-        return faces;
-    }
+    juce::Image logo = logoMask();
+    juce::Image logoScaled; // downscaled for the size it was drawn at last
 };
-} // namespace
+
+bool resourcesLoaded() { return juce::SharedResourcePointer<Resources>::getSharedObjectWithoutCreating().has_value(); }
 
 namespace theme
 {
@@ -149,13 +173,14 @@ void removeListener(Listener* l) { listeners().removeFirstMatchingValue(l); }
 
 juce::Font display(float px, float tracking)
 {
-    return juce::Font(juce::FontOptions(Faces::get().michroma).withPointHeight(px).withKerningFactor(tracking));
+    const juce::SharedResourcePointer<Resources> r;
+    return juce::Font(juce::FontOptions(r->michroma).withPointHeight(px).withKerningFactor(tracking));
 }
 
 juce::Font label(float px, bool semiBold, float tracking)
 {
-    auto& f = Faces::get();
-    return juce::Font(juce::FontOptions(semiBold ? f.semiBold : f.medium)
+    const juce::SharedResourcePointer<Resources> r;
+    return juce::Font(juce::FontOptions(semiBold ? r->semiBold : r->medium)
                           .withPointHeight(px)
                           .withKerningFactor(tracking)
                           .withFeatureEnabled("tnum"));
@@ -178,37 +203,11 @@ void drawText(juce::Graphics& g, const juce::String& text, juce::Rectangle<float
     g.drawText(text, area, just, true);
 }
 
-namespace
-{
-// The logo file is white type on exactly #B9031A. Each pixel is red + a * (white - red); a,
-// found per pixel by least squares over the three channels, becomes the mask's alpha, so the
-// anti-aliased edges keep their exact blend in every theme.
-juce::Image logoMask()
-{
-    const auto src = juce::ImageCache::getFromMemory(SydUiData::syddrumslogo_png, SydUiData::syddrumslogo_pngSize);
-    if (!src.isValid())
-        return {};
-    juce::Image mask(juce::Image::SingleChannel, src.getWidth(), src.getHeight(), false);
-    const juce::Image::BitmapData in(src, juce::Image::BitmapData::readOnly);
-    juce::Image::BitmapData out(mask, juce::Image::BitmapData::writeOnly);
-    constexpr float r0 = 185.0f, g0 = 3.0f, b0 = 26.0f;
-    constexpr float dr = 255.0f - r0, dg = 255.0f - g0, db = 255.0f - b0;
-    constexpr float norm = 1.0f / (dr * dr + dg * dg + db * db);
-    for (int y = 0; y < src.getHeight(); ++y)
-        for (int x = 0; x < src.getWidth(); ++x)
-        {
-            const auto c = in.getPixelColour(x, y);
-            const float a = ((float(c.getRed()) - r0) * dr + (float(c.getGreen()) - g0) * dg + (float(c.getBlue()) - b0) * db) * norm;
-            *out.getPixelPointer(x, y) = juce::uint8(juce::jlimit(0, 255, juce::roundToInt(a * 255.0f)));
-        }
-    return mask;
-}
-} // namespace
-
 void drawLogo(juce::Graphics& g, juce::Rectangle<float> area)
 {
-    static const juce::Image source = logoMask();
-    static juce::Image scaled;
+    const juce::SharedResourcePointer<Resources> r;
+    const juce::Image& source = r->logo;
+    juce::Image& scaled = r->logoScaled;
     if (!source.isValid())
         return;
     const float aspect = float(source.getHeight()) / float(source.getWidth());
@@ -252,6 +251,8 @@ void drawChevron(juce::Graphics& g, juce::Rectangle<float> area, bool right, juc
 
 //==============================================================================
 LookAndFeel::LookAndFeel() { applyTheme(); }
+
+LookAndFeel::~LookAndFeel() = default;
 
 void LookAndFeel::applyTheme()
 {

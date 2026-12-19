@@ -41,6 +41,8 @@ pluginval.exe --strictness-level 10 --validate-in-process "out\windows\SydDrums_
 
 `-Validate` does this for both plugins. Then load the VST3 in Ableton Live: Syd Drums on a MIDI track, play notes 36 to 41 (C1 to F1), and check that the six extra outputs show up in Live's output routing.
 
+Then check that unloading is clean, since a crash there only shows on Windows (Direct2D and DirectWrite): open the plugin window, close it, remove the plugin from the track and close the Live set. Live must not crash or hang. Also run pluginval once without `--validate-in-process`, so the plugin is unloaded in a separate process, and check that it exits with code 0.
+
 ## Release package
 
 ```powershell

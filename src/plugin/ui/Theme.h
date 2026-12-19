@@ -86,10 +86,15 @@ void drawLogo(juce::Graphics& g, juce::Rectangle<float> area);
 // The previous/next arrows of the sketch.
 void drawChevron(juce::Graphics& g, juce::Rectangle<float> area, bool right, juce::Colour c);
 
+// The embedded fonts and the logo, shared by the open editors (Theme.cpp).
+struct Resources;
+bool resourcesLoaded(); // for the self test
+
 class LookAndFeel final : public juce::LookAndFeel_V4
 {
 public:
     LookAndFeel();
+    ~LookAndFeel() override;
     void applyTheme(); // takes the JUCE colours from theme::current()
 
     juce::Font getPopupMenuFont() override;
@@ -116,5 +121,12 @@ public:
     juce::Font getComboBoxFont(juce::ComboBox&) override;
     juce::Font getLabelFont(juce::Label&) override;
     void drawCornerResizer(juce::Graphics&, int w, int h, bool isMouseOver, bool isMouseDragging) override;
+
+private:
+    // Keeps the fonts and the logo loaded while an editor is open. They are freed with the last
+    // editor, while JUCE still runs; as statics they would live until the plugin binary is
+    // unloaded, and releasing DirectWrite and Direct2D objects that late crashes the host on
+    // Windows when it closes a project or unloads the plugin.
+    juce::SharedResourcePointer<Resources> resources_;
 };
 } // namespace ui

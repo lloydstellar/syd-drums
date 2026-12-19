@@ -438,6 +438,19 @@ int selfTest()
         editor.reset();
     }
 
+    // the fonts and the logo are freed with the last editor, not when the host unloads the
+    // plugin binary (that crashed hosts on Windows, ui::LookAndFeel)
+    {
+        auto pOwner = std::make_unique<PluginProcessor>(), otherOwner = std::make_unique<PluginProcessor>();
+        std::unique_ptr<juce::AudioProcessorEditor> editor(pOwner->createEditor());
+        std::unique_ptr<juce::AudioProcessorEditor> second(otherOwner->createEditor());
+        check(ui::resourcesLoaded(), "an open editor keeps the fonts and the logo loaded");
+        editor.reset();
+        check(ui::resourcesLoaded(), "the fonts and the logo stay while another editor is open");
+        second.reset();
+        check(!ui::resourcesLoaded(), "the fonts and the logo are freed with the last editor");
+    }
+
     // latency per host rate
     for (double rate : { 44100.0, 48000.0, 88200.0, 96000.0, 192000.0 })
     {
