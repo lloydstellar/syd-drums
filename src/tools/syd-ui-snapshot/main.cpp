@@ -540,6 +540,52 @@ int selfTest()
 #endif
     }
 
+    // outputs in one step and the default setup for new instances (Syd Drums)
+    if (!PluginProcessor::kSingle)
+    {
+        using PP = PluginProcessor;
+        auto pOwner = std::make_unique<PP>();
+        auto& p = *pOwner;
+        p.routeChannels(true);
+        bool own = true;
+        for (int ch = 0; ch < 6; ++ch)
+            own = own && p.setup(PP::kOutput, ch) == ch + 1;
+        p.routeChannels(false);
+        bool main = true;
+        for (int ch = 0; ch < 6; ++ch)
+            main = main && p.setup(PP::kOutput, ch) == 0;
+        check(own && main, "each channel to its own output, and all back to MAIN");
+
+        juce::MemoryBlock plain; // a state with the standard setup, saved before any default
+        p.getStateInformation(plain);
+        check(!PP::hasDefaultSetup(), "no default setup to begin with");
+        p.routeChannels(true);
+        p.setSetup(PP::kMidiNote, 2, 60);
+        p.setSetup(PP::kChromatic, 4, 1);
+        p.setMidiChannel(10);
+        p.saveSetupAsDefault();
+        auto qOwner = std::make_unique<PP>();
+        auto& q = *qOwner;
+        check(PP::hasDefaultSetup() && q.setup(PP::kOutput, 5) == 6 && q.setup(PP::kMidiNote, 2) == 60 && q.setup(PP::kChromatic, 4) == 1
+                  && q.midiChannel() == 10 && q.setup(PP::kVelocityCurve, 0) == 0,
+              "a new instance starts with the default setup");
+        q.setStateInformation(plain.getData(), int(plain.getSize()));
+        check(q.setup(PP::kOutput, 5) == 0 && q.setup(PP::kMidiNote, 2) == 38 && q.midiChannel() == 0,
+              "a project's state brings its own setup, not the default one");
+        auto xml = juce::AudioProcessor::getXmlFromBinary(plain.getData(), int(plain.getSize()));
+        xml->removeChildElement(xml->getChildByName("SETUP"), true);
+        juce::MemoryBlock bare;
+        juce::AudioProcessor::copyXmlToBinary(*xml, bare);
+        auto rOwner = std::make_unique<PP>();
+        rOwner->setStateInformation(bare.getData(), int(bare.getSize()));
+        check(rOwner->setup(PP::kOutput, 5) == 0 && rOwner->setup(PP::kMidiNote, 2) == 38,
+              "a state without setup gets the standard setup, as before");
+        PP::clearDefaultSetup();
+        auto sOwner = std::make_unique<PP>();
+        check(!PP::hasDefaultSetup() && sOwner->setup(PP::kOutput, 5) == 0 && sOwner->setup(PP::kMidiNote, 2) == 38,
+              "after clearing it, new instances start with the standard setup again");
+    }
+
     // latency per host rate
     for (double rate : { 44100.0, 48000.0, 88200.0, 96000.0, 192000.0 })
     {

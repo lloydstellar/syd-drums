@@ -126,6 +126,18 @@ public:
     int midiChannel() const { return midiChannel_.load(); } // 0 = omni, 1..16
     void setMidiChannel(int ch);
 
+    // Syd Drums: every channel to its own output (channel n to OUT n), or all to MAIN. Message thread.
+    void routeChannels(bool ownOutputs);
+
+    // The default setup (Syd Drums): the MIDI notes, chromatic settings, outputs and MIDI IN a new
+    // instance starts with, per user, in "Default Setup.json" next to the USER bank. Without the
+    // file a new instance starts as in 0.10 (notes 36 to 41, everything on MAIN, omni). A
+    // restored state always brings its own setup. Message thread.
+    void saveSetupAsDefault() const;
+    static void clearDefaultSetup();
+    static bool hasDefaultSetup();
+    static juce::File defaultSetupFile();
+
     // MIDI learn: the next note-on sets the channel's MIDI Note. -1 disarms.
     void armLearn(int ch) { learnChannel_.store(ch); }
     int learnChannel() const { return learnChannel_.load(); }
@@ -234,6 +246,8 @@ private:
     juce::RangedAudioParameter* storedParam(int ch, syd::Param p) const;
     void setParamValue(juce::RangedAudioParameter* p, int value);
     void setMasterFx(const Kit::MasterFx& fx);
+    void resetSetup();       // notes 36 to 41, everything on MAIN, omni (the setup of 0.10)
+    void loadDefaultSetup(); // from defaultSetupFile(), when there is one
     void beginStateChange() { ++stateSeq_; }
     void endStateChange() { ++stateSeq_; }
 

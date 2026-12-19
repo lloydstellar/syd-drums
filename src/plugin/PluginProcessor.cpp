@@ -125,14 +125,8 @@ PluginProcessor::PluginProcessor()
     : AudioProcessor(makeBuses()),
       params(*this, nullptr, kSingle ? "SydDrumsSingle" : "SydDrums", createLayout())
 {
-    for (int ch = 0; ch < syd::kNumChannels; ++ch)
-    {
-        setup_[kMidiNote][size_t(ch)] = 36 + ch;
-        setup_[kVelocityCurve][size_t(ch)] = 0;
-        setup_[kChromatic][size_t(ch)] = 0;
-        setup_[kChromaticChannel][size_t(ch)] = ch + 1;
-        setup_[kOutput][size_t(ch)] = 0;
-    }
+    resetSetup();
+    loadDefaultSetup();
     for (auto& f : appliedSetup_)
         f.fill(-1);
     appliedBus_.fill(-1);
@@ -778,6 +772,79 @@ void PluginProcessor::setSetup(SetupField f, int ch, int value)
 
 void PluginProcessor::setMidiChannel(int ch) { midiChannel_ = juce::jlimit(0, 16, ch); }
 
+void PluginProcessor::resetSetup()
+{
+    for (int ch = 0; ch < syd::kNumChannels; ++ch)
+    {
+        setup_[kMidiNote][size_t(ch)] = 36 + ch;
+        setup_[kVelocityCurve][size_t(ch)] = 0;
+        setup_[kChromatic][size_t(ch)] = 0;
+        setup_[kChromaticChannel][size_t(ch)] = ch + 1;
+        setup_[kOutput][size_t(ch)] = 0;
+    }
+    midiChannel_ = 0;
+}
+
+void PluginProcessor::routeChannels(bool ownOutputs)
+{
+    if (kSingle)
+        return;
+    for (int ch = 0; ch < kChannels; ++ch)
+        setSetup(kOutput, ch, ownOutputs ? ch + 1 : 0);
+    updateHostDisplay(ChangeDetails().withNonParameterStateChanged(true));
+}
+
+juce::File PluginProcessor::defaultSetupFile() { return UserBank::file().getSiblingFile("Default Setup.json"); }
+
+bool PluginProcessor::hasDefaultSetup() { return !kSingle && defaultSetupFile().existsAsFile(); }
+
+void PluginProcessor::clearDefaultSetup() { defaultSetupFile().deleteFile(); }
+
+// { "format", "version", "midi_channel", "channels": [ { "midi_note", "chromatic",
+//   "chromatic_channel", "output" } x6 ] }; velocity curves belong to the kit, not here
+void PluginProcessor::saveSetupAsDefault() const
+{
+    if (kSingle)
+        return;
+    juce::Array<juce::var> chans;
+    for (int ch = 0; ch < kChannels; ++ch)
+    {
+        auto* c = new juce::DynamicObject();
+        c->setProperty("midi_note", setup(kMidiNote, ch));
+        c->setProperty("chromatic", setup(kChromatic, ch));
+        c->setProperty("chromatic_channel", setup(kChromaticChannel, ch));
+        c->setProperty("output", setup(kOutput, ch));
+        chans.add(juce::var(c));
+    }
+    auto* root = new juce::DynamicObject();
+    root->setProperty("format", "Syd Drums default setup");
+    root->setProperty("version", 1);
+    root->setProperty("midi_channel", midiChannel());
+    root->setProperty("channels", chans);
+    const auto f = defaultSetupFile();
+    f.getParentDirectory().createDirectory();
+    f.replaceWithText(juce::JSON::toString(juce::var(root)));
+}
+
+void PluginProcessor::loadDefaultSetup()
+{
+    if (kSingle || !defaultSetupFile().existsAsFile())
+        return;
+    const auto json = juce::JSON::parse(defaultSetupFile());
+    const auto* chans = json["channels"].getArray();
+    if (chans == nullptr)
+        return;
+    setMidiChannel(json.getProperty("midi_channel", 0));
+    for (int ch = 0; ch < juce::jmin(kChannels, chans->size()); ++ch)
+    {
+        const auto& c = (*chans)[ch];
+        setSetup(kMidiNote, ch, c.getProperty("midi_note", 36 + ch));
+        setSetup(kChromatic, ch, c.getProperty("chromatic", 0));
+        setSetup(kChromaticChannel, ch, c.getProperty("chromatic_channel", ch + 1));
+        setSetup(kOutput, ch, c.getProperty("output", 0));
+    }
+}
+
 void PluginProcessor::setParamValue(juce::RangedAudioParameter* p, int value)
 {
     if (p != nullptr && paramInt(p) != value)
@@ -938,6 +1005,8 @@ void PluginProcessor::setStateInformation(const void* data, int sizeInBytes)
 
     beginStateChange();
     params.replaceState(tree);
+    // the state's own setup, never the default setup: what a state leaves out is as in 0.10
+    resetSetup();
     channelNames_ = {}; // a state without names (older versions) has empty ones
     // A restored state never loads master effects from a kit: they are host parameters of the
     // state itself. A state from before 0.11.0 keeps them on kit loads, as it did.

@@ -652,6 +652,30 @@ void PluginEditor::showMainMenu(juce::Component* target)
             });
         });
         menu.addItem("Import .nd2p or .nd2_bank...", [this] { chooseImportFile(); });
+        menu.addSeparator();
+
+        juce::PopupMenu outputs;
+        outputs.addItem("Each channel to its own output (1 to OUT 1, 2 to OUT 2, ...)", [this] { proc_.routeChannels(true); });
+        outputs.addItem("All channels to the main output", [this] { proc_.routeChannels(false); });
+        menu.addSubMenu("Outputs", outputs);
+
+        // the default setup (outputs, MIDI notes, chromatic, MIDI IN) for new instances
+        juce::PopupMenu defaults;
+        defaults.addSectionHeader("MIDI notes, chromatic, outputs and MIDI IN");
+        defaults.addItem("Use this setup for every new Syd Drums", [this]
+        {
+            proc_.saveSetupAsDefault();
+            juce::AlertWindow::showAsync(juce::MessageBoxOptions()
+                                             .withIconType(juce::MessageBoxIconType::NoIcon)
+                                             .withTitle("Default setup")
+                                             .withMessage("Every new Syd Drums now starts with these MIDI notes, chromatic settings, "
+                                                          "outputs and MIDI IN. Projects you already have keep their own setup.")
+                                             .withButton("OK", 1)
+                                             .withAssociatedComponent(this),
+                                         nullptr);
+        });
+        defaults.addItem("Use the standard setup again (notes 36 to 41, all on MAIN)", PP::hasDefaultSetup(), false, [] { PP::clearDefaultSetup(); });
+        menu.addSubMenu("Default setup", defaults);
     }
     menu.addSeparator();
     menu.addItem("Undo", proc_.canUndo(), false, [this] { proc_.undo(); });

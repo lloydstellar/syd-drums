@@ -270,3 +270,13 @@ Two requests from a user (by mail, after 0.10.1), worked out with Erik for 0.11.
 - **USER sounds in Syd Drums Single.** SAVE SOUND on the page and Save sound... in MENU store the sound, its name (also its channel name) and the four master effects in one of 100 slots in `User Sounds.json` next to the USER bank. They show in the browser as their own group USER, after the roles; the arrows step through them when a USER sound is loaded. With KEEP MASTER FX off, a USER sound brings its effects and a built-in sound turns them off. Syd Drums does not save or list single sounds; a sound loaded into one of its channels never changes the master effects, which act on the whole kit.
 - **Left as it is:** the browser's preview plays through the master effects that are on at that moment, also when KEEP MASTER FX is off and the kit or sound would bring others.
 
+## 25. Outputs in one step and a default setup for new instances (2026-12-19)
+
+A Reaper user routes the six channels to their own tracks and has to set it up again in every new project. Syd Drums keeps OUTPUT per channel in the project state, but a new instance always started with everything on MAIN. Other drum plugins offer one command for "everything to its own output" (Superior Drummer 3, Steven Slate Drums, Addictive Drums 2), and Kontakt can save its output setup as the default for new instances.
+
+- **MENU > Outputs**: "Each channel to its own output (1 to OUT 1, 2 to OUT 2, ...)" and "All channels to the main output". Not an undo step, like the other setup rows.
+- **MENU > Default setup**: "Use this setup for every new Syd Drums" stores the MIDI notes, chromatic settings, outputs and MIDI IN in `Default Setup.json` next to the USER bank; "Use the standard setup again (notes 36 to 41, all on MAIN)" deletes it. A new instance starts with it. Velocity curves are part of the kit and stay out, and so does KEEP MASTER FX.
+- **A restored state never takes the default.** `setStateInformation` first resets the setup to the standard one and then applies the state's own, so a project from any version opens exactly as it was saved, whatever default the user has.
+- Syd Drums only: Syd Drums Single has no outputs or MIDI notes.
+- Reaper and Live keep their own track routing; the manual points to their templates (Reaper: Track > Save tracks as track template).
+
