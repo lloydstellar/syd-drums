@@ -298,12 +298,38 @@ void Browser::buildSounds()
             soundKeys_.push_back(key);
         }
     }
+#else
+    // the USER sounds (decision 24), all of them, in their own group
+    auto& bank = ctx_.proc.userSounds;
+    bank.reload();
+    for (int slot = 0; slot < UserSounds::kSlots; ++slot)
+    {
+        if (bank.isInit(slot))
+            continue;
+        const auto e = bank.sound(slot);
+        Sound s;
+        s.title = e.name;
+        s.bank = "USER";
+        s.role = "USER";
+        s.channelName = e.channelName;
+        s.params = e.params;
+        s.velocityCurve = e.velocityCurve;
+        s.userSlot = slot;
+        s.masterFx = e.masterFx;
+        sounds_.push_back(s);
+        soundKeys_.push_back(soundKey(s.params, s.velocityCurve));
+    }
 #endif
 }
 
 std::vector<juce::String> Browser::roles() const
 {
     auto list = presets::soundRoles();
+    if (PP::kSingle)
+    {
+        list.push_back("USER"); // always: empty, it says how to store one
+        return list;
+    }
     for (size_t i = size_t(builtInSounds_); i < sounds_.size(); ++i)
         if (sounds_[i].role == "OTHER")
         {
@@ -378,6 +404,12 @@ void Browser::buildRows()
             for (size_t i = 0; i < sounds_.size(); ++i)
                 if (sounds_[i].role == role)
                     items.push_back(int(i));
+            if (items.empty() && PP::kSingle && role == "USER")
+            {
+                add({ Row::kGroup, role, plural(0, "SOUND", "SOUNDS") }, kGroupRow);
+                add({ Row::kNote, "NO SOUNDS STORED YET. SAVE SOUND ON THE LEFT STORES THE SOUND YOU HEAR" }, kKitRow + 10);
+                continue;
+            }
             if (items.empty())
                 continue;
             add({ Row::kGroup, role, plural(int(items.size()), "SOUND", "SOUNDS") }, kGroupRow);
@@ -447,8 +479,11 @@ void Browser::open(Tab t, int ch)
         t = kSounds;
     if (t == kSounds)
     {
-        // the role of the target channel's name, when the list has it (a kick channel shows kicks)
-        const auto role = presets::roleOfName(ctx_.proc.channelName(target_));
+        // the role of the target channel's name, when the list has it (a kick channel shows kicks);
+        // a loaded USER sound shows the USER sounds
+        auto role = presets::roleOfName(ctx_.proc.channelName(target_));
+        if (PP::kSingle && ctx_.proc.presetRef().bank == PP::kUserSounds)
+            role = "USER";
         if (role.isNotEmpty())
             filter_ = role;
     }
@@ -535,6 +570,12 @@ int Browser::currentSoundRow() const
 {
     const auto kit = ctx_.proc.currentKit();
     const auto key = soundKey(kit.channels[size_t(target_)], kit.velocityCurve[size_t(target_)]);
+    // a loaded USER sound is found by its slot, also when a built-in sound is the same
+    if (const auto ref = ctx_.proc.presetRef(); PP::kSingle && ref.bank == PP::kUserSounds)
+        for (size_t i = 0; i < rows_.size(); ++i)
+            if (rows_[i].kind == Row::kItem && sounds_[size_t(rows_[i].sound)].userSlot == ref.index
+                && soundKeys_[size_t(rows_[i].sound)] == key)
+                return int(i);
     for (size_t i = 0; i < rows_.size(); ++i)
         if (rows_[i].kind == Row::kItem && soundKeys_[size_t(rows_[i].sound)] == key)
             return int(i);
@@ -690,6 +731,8 @@ juce::String Browser::subline() const
                + juce::String(int(bank.kits.size()));
     }
     const auto& s = sounds_[size_t(r.sound)];
+    if (s.userSlot >= 0) // a USER sound of Syd Drums Single
+        return "USER SOUND" + dot + "SLOT " + number3(s.userSlot + 1) + dot + waveText(s.params);
     juce::String from = s.preset >= 0 ? juce::String("CHANNEL PRESET") : s.bank + " KIT " + s.kit.toUpperCase();
     return s.role + dot + from + dot + waveText(s.params);
 }

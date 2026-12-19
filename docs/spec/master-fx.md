@@ -27,7 +27,7 @@ engine (38,085.9375 Hz) -> resampler -> host rate
 | 8 | `master_crunch` | Master Crunch | CRUNCH | 0..100 | OFF, 1% .. 100% | 0 (OFF) |
 | 9 | `master_transients` | Master Transients | TRANSIENTS | 0..200 | -100% .. OFF .. +100% | 100 (OFF) |
 
-They are global host parameters with version hint 2, listed after channel 6 (parameters.md 5.3). They are automatable, part of the plugin state and of undo, and not part of a kit: loading a kit or a sound leaves them as they are, like Master Level and Echo Sync. Typing a Transients value takes the number as shown (`-30` is 70).
+They are global host parameters with version hint 2, listed after channel 6 (parameters.md 5.3). They are automatable and part of the plugin state and of undo. Since 0.11.0 (decision 24) every kit stores them, and so does a USER sound of Syd Drums Single. Whether a load uses them depends on KEEP MASTER FX, a switch under the four knobs: on (the default, and in every state from before 0.11.0) a kit or sound load leaves them as they are, like Master Level and Echo Sync; off, they come from the kit or sound, and a kit or sound stored without them (the built-in banks, USER kits from 0.10.0) sets all four to OFF. A restored plugin state never takes them from a kit: they are host parameters of the state itself. Typing a Transients value takes the number as shown (`-30` is 70).
 
 In the processing below an amount `a` is the value divided by 100 (Transients: `t = (value - 100) / 100`, so -1 .. +1).
 

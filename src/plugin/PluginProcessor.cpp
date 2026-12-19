@@ -150,6 +150,9 @@ PluginProcessor::PluginProcessor()
             stored_[size_t(ch)][size_t(d.target)] = hp.param;
         if (d.target == syd::host::kEchoTempo)
             echoTempo_ = hp.param;
+        for (size_t i = 0; i < masterFxParams_.size(); ++i)
+            if (ch < 0 && d.target == syd::host::masterParams()[i].target)
+                masterFxParams_[i] = hp.param;
         if (ch >= 0 && d.target == int(syd::Param::NoiseFilterType))
             displayRefs_.raw[size_t(ch)][0] = hp.raw;
         if (ch >= 0 && d.target == int(syd::Param::NoiseAtkMode))
@@ -781,9 +784,25 @@ void PluginProcessor::setParamValue(juce::RangedAudioParameter* p, int value)
         p->setValueNotifyingHost(p->convertTo0to1(float(value)));
 }
 
+void PluginProcessor::setMasterFx(const Kit::MasterFx& fx)
+{
+    for (size_t i = 0; i < masterFxParams_.size(); ++i)
+        setParamValue(masterFxParams_[i], fx[i]);
+}
+
+void PluginProcessor::setKeepMasterFx(bool on)
+{
+    if (on == keepMasterFx_)
+        return;
+    keepMasterFx_ = on;
+    updateHostDisplay(ChangeDetails().withNonParameterStateChanged(true));
+}
+
 void PluginProcessor::loadKit(const Kit& kit)
 {
     beginStateChange();
+    if (!keepMasterFx_)
+        setMasterFx(kit.masterFx);
     for (int ch = 0; ch < kChannels; ++ch)
     {
         for (const auto& info : syd::paramTable())
@@ -802,11 +821,13 @@ void PluginProcessor::loadKit(const Kit& kit)
 }
 
 void PluginProcessor::loadChannel(int ch, const syd::ChannelParams& sound, int velocityCurve, bool asPreset,
-                                  std::optional<juce::String> name)
+                                  std::optional<juce::String> name, std::optional<Kit::MasterFx> masterFx)
 {
     if (ch < 0 || ch >= kChannels)
         return;
     beginStateChange();
+    if (kSingle && masterFx.has_value() && !keepMasterFx_)
+        setMasterFx(*masterFx);
     for (const auto& info : syd::paramTable())
         if (info.id != syd::Param::EchoBpm)
             setParamValue(storedParam(ch, info.id), sound[info.id]);
@@ -832,6 +853,8 @@ Kit PluginProcessor::currentKit() const
         kit.channelNames[size_t(ch)] = channelNames_[size_t(ch)];
     }
     kit.echoTempo = paramInt(echoTempo_);
+    for (size_t i = 0; i < masterFxParams_.size(); ++i)
+        kit.masterFx[i] = paramInt(masterFxParams_[i]);
     return kit;
 }
 
@@ -875,6 +898,7 @@ void PluginProcessor::getStateInformation(juce::MemoryBlock& destData)
 
     juce::ValueTree setupTree("SETUP");
     setupTree.setProperty("midiChannel", midiChannel_.load(), nullptr);
+    setupTree.setProperty("keepMasterFx", keepMasterFx_ ? 1 : 0, nullptr);
     for (int ch = 0; ch < kChannels; ++ch)
     {
         juce::ValueTree c("CHANNEL");
@@ -915,6 +939,9 @@ void PluginProcessor::setStateInformation(const void* data, int sizeInBytes)
     beginStateChange();
     params.replaceState(tree);
     channelNames_ = {}; // a state without names (older versions) has empty ones
+    // A restored state never loads master effects from a kit: they are host parameters of the
+    // state itself. A state from before 0.11.0 keeps them on kit loads, as it did.
+    keepMasterFx_ = !setupTree.isValid() || int(setupTree.getProperty("keepMasterFx", 1)) != 0;
     if (setupTree.isValid())
     {
         setMidiChannel(setupTree.getProperty("midiChannel", 0));

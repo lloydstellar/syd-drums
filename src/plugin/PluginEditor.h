@@ -75,6 +75,10 @@ private:
     bool presetChanged() const;
     void chooseImportFile();
     void saveToUserBank();
+    void saveSound(); // Syd Drums Single
+#if SYD_SINGLE
+    Sound userSound(int slot) const; // a USER sound as the browser and the arrows load it
+#endif
     void randomChannel(int ch);
     void copyChannel(int ch);
     void pasteChannel(int ch);

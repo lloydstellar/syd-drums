@@ -21,7 +21,7 @@ struct Actions
     std::function<void(int)> stepPreset;
     std::function<juce::String()> presetName, presetPosition;
     std::function<bool()> presetChanged;
-    std::function<void()> saveKit, randomKit, beginPresetDrag, endPresetDrag;
+    std::function<void()> saveKit, saveSound, randomKit, beginPresetDrag, endPresetDrag;
     std::function<void(int)> randomChannel, copyChannel, pasteChannel;
     std::function<void(int, juce::Component*)> channelPresetMenu, channelMenu;
     std::function<juce::String()> updateVersion;
@@ -44,7 +44,8 @@ private:
 
 // The master effects in the side column (decision 23): Compressor, Drive, Crunch and Transients
 // on the main output, in signal order as two rows of two knobs, under a hairline and a caption
-// in the read-out's style. The same on every page.
+// in the read-out's style, and under them the KEEP MASTER FX switch (decision 24). The same on
+// every page.
 class MasterPanel final : public juce::Component
 {
 public:
@@ -52,12 +53,13 @@ public:
     void paint(juce::Graphics&) override;
     void resized() override;
     void refresh(); // the caption is set in the ink while any effect is on
-    static constexpr int kWidth = 204, kHeight = 208;
+    static constexpr int kWidth = 204, kHeight = 234;
 
 private:
     bool anyOn() const;
     Context& ctx_;
     std::vector<std::unique_ptr<Knob>> knobs_;
+    SlideSwitch keep_;
     bool shownOn_ = false;
 };
 
@@ -229,7 +231,7 @@ private:
     std::unique_ptr<ToggleBox> mute_, solo_;
     std::vector<std::unique_ptr<SetupRow>> setup_;
     std::unique_ptr<ActionText> learn_;
-    ActionText presets_, random_, copy_, paste_, undo_, redo_;
+    ActionText save_, presets_, random_, copy_, paste_, undo_, redo_; // save_: Syd Drums Single
     MasterPanel master_;
     Readout readout_;
     WaveSelector wave_;

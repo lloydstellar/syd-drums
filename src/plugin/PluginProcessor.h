@@ -11,9 +11,7 @@
 #include "MasterFx.h"
 #include "ParamSpec.h"
 #include "Resampler.h"
-#if !SYD_SINGLE
 #include "UserBank.h"
-#endif
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_audio_utils/juce_audio_utils.h>
@@ -78,7 +76,9 @@ public:
     void setStateInformation(const void* data, int sizeInBytes) override;
 
     juce::AudioProcessorValueTreeState params;
-#if !SYD_SINGLE
+#if SYD_SINGLE
+    UserSounds userSounds; // decision 24
+#else
     UserBank userBank;
 #endif
 
@@ -87,13 +87,22 @@ public:
 
     // Message thread. A kit load is one state change: the audio thread takes all of its values at
     // the same engine frame, never half of them. Syd Drums Single takes channel 1 of the kit.
+    // The kit's master effects are loaded only while KEEP MASTER FX is off.
     void loadKit(const Kit& kit);
     // One channel's sound (a channel preset), also one state change. The kit name stays.
     // asPreset: in Syd Drums Single a channel preset is the preset (the reference for the
     // "changed" mark); a randomizer step or a paste is not. name: the channel's new name
-    // (empty clears it); without one the name stays, as for a randomizer step.
+    // (empty clears it); without one the name stays, as for a randomizer step. masterFx: the
+    // sound's master effects (Syd Drums Single only), loaded while KEEP MASTER FX is off.
     void loadChannel(int ch, const syd::ChannelParams& sound, int velocityCurve, bool asPreset = true,
-                     std::optional<juce::String> name = std::nullopt);
+                     std::optional<juce::String> name = std::nullopt, std::optional<Kit::MasterFx> masterFx = std::nullopt);
+
+    // KEEP MASTER FX (decision 24): on, loading a kit or sound leaves the master effects as they
+    // are (as in 0.10.0); off, they come from the kit or sound, OFF for one stored without them.
+    // Part of the plugin state, on in a new instance and in a state from before 0.11.0. Not a
+    // host parameter and not an undo step. Message thread.
+    bool keepMasterFx() const { return keepMasterFx_; }
+    void setKeepMasterFx(bool on);
     Kit currentKit() const;
     juce::String kitName() const;
 
@@ -139,7 +148,8 @@ public:
     // sound library (both Syd Drums Single). bank -1: no preset (INIT, an import, a restored
     // state without one). random: the kit was made by RANDOM KIT after that preset; the header
     // then shows the kit name "RANDOM KIT" and the arrows step on from the preset.
-    static constexpr int kUserBank = 100, kChannelPresets = 200, kSounds = 300;
+    // kUserSounds: a USER sound of Syd Drums Single (decision 24).
+    static constexpr int kUserBank = 100, kChannelPresets = 200, kSounds = 300, kUserSounds = 400;
     static inline const juce::String kRandomKitName { "RANDOM KIT" };
     int editorPage = 0; // the page the editor showed last (0 = KIT); message thread
     struct PresetRef
@@ -223,6 +233,7 @@ private:
     syd::host::DisplayContext displayContext(int ch) const;
     juce::RangedAudioParameter* storedParam(int ch, syd::Param p) const;
     void setParamValue(juce::RangedAudioParameter* p, int value);
+    void setMasterFx(const Kit::MasterFx& fx);
     void beginStateChange() { ++stateSeq_; }
     void endStateChange() { ++stateSeq_; }
 
@@ -248,6 +259,8 @@ private:
     std::vector<int> applied_, scratch_; // last applied values, values read this block
     std::array<std::array<juce::RangedAudioParameter*, syd::kNumStoredParams>, syd::kNumChannels> stored_ {};
     juce::RangedAudioParameter* echoTempo_ = nullptr;
+    std::array<juce::RangedAudioParameter*, 4> masterFxParams_ {}; // in the order of Kit::MasterFx
+    bool keepMasterFx_ = true;                              // message thread
 
     std::array<std::array<std::atomic<int>, syd::kNumChannels>, kNumSetupFields> setup_;
     std::array<std::array<int, syd::kNumChannels>, kNumSetupFields> appliedSetup_ {};

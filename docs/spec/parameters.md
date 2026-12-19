@@ -177,7 +177,7 @@ Echo Tempo is used when Sync is off, and when Sync is on but the host gives no t
 
 Global state (not a host parameter): **MIDI Channel** for the note map, Omni or 1..16, default Omni (`voice.md` 2).
 
-Numbers 6..9 are the master effects (decision 23, `master-fx.md`), added in version 0.10.0 with version hint 2; like Master Level they belong to the user's setup and are not changed by loading a kit. Reserved global numbers: 10..99 for later global parameters; 100..115 for the eight internal macros and 120 for the A/B morph planned for 1.x (PLAN, "Later"). Not used in version 1.
+Numbers 6..9 are the master effects (decision 23, `master-fx.md`), added in version 0.10.0 with version hint 2. Unlike Master Level they are stored with every kit since 0.11.0, but a kit load changes them only while KEEP MASTER FX is off (decision 24, `master-fx.md`). Reserved global numbers: 10..99 for later global parameters; 100..115 for the eight internal macros and 120 for the A/B morph planned for 1.x (PLAN, "Later"). Not used in version 1.
 
 ### 5.2 Channel parameters
 

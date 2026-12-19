@@ -16,9 +16,12 @@ constexpr int kMinWidth = 960, kMaxWidth = 2880;
 int wrap(int v, int n) { return n <= 0 ? 0 : ((v % n) + n) % n; }
 
 // Kits are compared on what a preset stores, the kit name aside: every channel the plugin has,
-// velocity curves, channel names, echo tempo. A renamed channel counts as a change.
-bool sameKit(const Kit& a, const Kit& b, bool withEchoTempo)
+// velocity curves, channel names, echo tempo, and the master effects while KEEP MASTER FX is off
+// (then they come with the preset). A renamed channel counts as a change.
+bool sameKit(const Kit& a, const Kit& b, bool withEchoTempo, bool withMasterFx)
 {
+    if (withMasterFx && a.masterFx != b.masterFx)
+        return false;
     for (int ch = 0; ch < PP::kChannels; ++ch)
     {
         for (const auto& info : syd::paramTable())
@@ -31,6 +34,23 @@ bool sameKit(const Kit& a, const Kit& b, bool withEchoTempo)
 }
 
 juce::File settingsFile() { return UserBank::file().getSiblingFile("Interface.settings"); }
+
+// the name field of a save window in the field colours of the alert window, not the sheet's
+void styleSaveWindow(juce::AlertWindow& window)
+{
+    if (auto* te = window.getTextEditor("name"))
+    {
+        const auto& t = ui::theme::current();
+        te->setColour(juce::TextEditor::backgroundColourId, t.fieldGround);
+        te->setColour(juce::TextEditor::textColourId, t.fieldInk);
+        te->setColour(juce::TextEditor::highlightColourId, ui::theme::currentId() == ui::theme::Id::red ? t.secondary : t.fieldInk.withAlpha(0.2f));
+        te->setColour(juce::TextEditor::highlightedTextColourId, t.fieldInk);
+        te->setColour(juce::TextEditor::outlineColourId, t.fieldGround);
+        te->setColour(juce::TextEditor::focusedOutlineColourId, t.fieldGround);
+        te->setColour(juce::CaretComponent::caretColourId, t.fieldInk);
+        te->applyColourToAllText(t.fieldInk);
+    }
+}
 } // namespace
 
 //==============================================================================
@@ -113,6 +133,7 @@ PluginEditor::PluginEditor(PluginProcessor& p) : AudioProcessorEditor(p), proc_(
     a.presetPosition = [this] { return presetPosition(); };
     a.presetChanged = [this] { return presetChanged(); };
     a.saveKit = [this] { saveToUserBank(); };
+    a.saveSound = [this] { saveSound(); };
     a.randomKit = [this] { randomKit(); };
     a.beginPresetDrag = [this]
     {
@@ -381,6 +402,10 @@ juce::String PluginEditor::presetName() const
             return presets::channelPresets()[size_t(ref.index)].name;
         if (ref.bank == PP::kSounds && ref.index >= 0 && ref.index < int(presets::sounds().size()))
             return presets::sounds()[size_t(ref.index)].name();
+#if SYD_SINGLE
+        if (ref.bank == PP::kUserSounds && ref.index >= 0 && ref.index < UserSounds::kSlots)
+            return proc_.userSounds.name(ref.index);
+#endif
     }
     return proc_.kitName();
 }
@@ -395,6 +420,21 @@ juce::String PluginEditor::presetPosition() const
         return banks[size_t(ref.bank)].name + " " + ui::kDot + " " + juce::String(ref.index + 1) + " / " + juce::String(int(banks[size_t(ref.bank)].kits.size()));
     if (ref.bank == PP::kUserBank)
         return "USER " + ui::kDot + " " + juce::String(ref.index + 1) + " / " + juce::String(UserBank::kSlots);
+#if SYD_SINGLE
+    // a USER sound: its place among the stored ones
+    if (ref.bank == PP::kUserSounds)
+    {
+        int n = 0, pos = 0;
+        for (int s = 0; s < UserSounds::kSlots; ++s)
+            if (!proc_.userSounds.isInit(s))
+            {
+                ++n;
+                if (s == ref.index)
+                    pos = n;
+            }
+        return pos > 0 ? "USER " + ui::kDot + " " + juce::String(pos) + " / " + juce::String(n) : juce::String();
+    }
+#endif
     // a sound: its role and place among the sounds of that role
     juce::String role;
     int index = -1;
@@ -424,32 +464,41 @@ bool PluginEditor::presetChanged() const
     if (ref.random)
         return false; // "RANDOM KIT" is not based on a preset
     const auto now = proc_.currentKit();
+    const bool fx = !proc_.keepMasterFx();
     const auto& banks = presets::kitBanks();
     if (ref.bank >= 0 && ref.bank < int(banks.size()) && ref.index >= 0 && ref.index < int(banks[size_t(ref.bank)].kits.size()))
-        return !sameKit(now, banks[size_t(ref.bank)].kits[size_t(ref.index)].kit, true);
+        return !sameKit(now, banks[size_t(ref.bank)].kits[size_t(ref.index)].kit, true, fx);
 #if !SYD_SINGLE
     if (ref.bank == PP::kUserBank && ref.index >= 0 && ref.index < UserBank::kSlots)
-        return !sameKit(now, proc_.userBank.kit(ref.index), true);
+        return !sameKit(now, proc_.userBank.kit(ref.index), true, fx);
 #endif
-    auto channelIs = [&now](const syd::ChannelParams& params, int curve, const juce::String& name)
+    auto channelIs = [&now, fx](const syd::ChannelParams& params, int curve, const juce::String& name, const Kit::MasterFx& masterFx)
     {
         Kit k = now;
         k.channels[0] = params;
         k.velocityCurve[0] = curve;
         k.channelNames[0] = name;
-        return sameKit(now, k, false);
+        k.masterFx = masterFx;
+        return sameKit(now, k, false, fx);
     };
     if (ref.bank == PP::kChannelPresets && ref.index >= 0 && ref.index < int(presets::channelPresets().size()))
     {
         const auto& p = presets::channelPresets()[size_t(ref.index)];
-        return !channelIs(p.params, p.velocityCurve, p.channelName);
+        return !channelIs(p.params, p.velocityCurve, p.channelName, Kit::masterFxOff());
     }
     if (ref.bank == PP::kSounds && ref.index >= 0 && ref.index < int(presets::sounds().size()))
     {
         const auto& p = presets::sounds()[size_t(ref.index)];
-        return !channelIs(p.params, p.velocityCurve, p.channelName);
+        return !channelIs(p.params, p.velocityCurve, p.channelName, Kit::masterFxOff());
     }
-    return !sameKit(now, proc_.baselineKit(), true);
+#if SYD_SINGLE
+    if (ref.bank == PP::kUserSounds && ref.index >= 0 && ref.index < UserSounds::kSlots && !proc_.userSounds.isInit(ref.index))
+    {
+        const auto p = proc_.userSounds.sound(ref.index);
+        return !channelIs(p.params, p.velocityCurve, p.channelName, p.masterFx);
+    }
+#endif
+    return !sameKit(now, proc_.baselineKit(), true, fx);
 }
 
 void PluginEditor::loadBankKit(int bank, int index)
@@ -476,10 +525,12 @@ void PluginEditor::loadSound(const Sound& sound, int ch, int builtInIndex)
 {
     proc_.undoable([&]
     {
-        proc_.loadChannel(ch, sound.params, sound.velocityCurve, true, sound.channelName);
+        proc_.loadChannel(ch, sound.params, sound.velocityCurve, true, sound.channelName, sound.masterFx);
         if (PP::kSingle)
         {
-            if (sound.preset >= 0)
+            if (sound.userSlot >= 0)
+                proc_.setPresetRef({ PP::kUserSounds, sound.userSlot });
+            else if (sound.preset >= 0)
                 proc_.setPresetRef({ PP::kChannelPresets, sound.preset });
             else if (builtInIndex >= 0)
                 proc_.setPresetRef({ PP::kSounds, builtInIndex });
@@ -496,6 +547,28 @@ void PluginEditor::stepPreset(int delta)
     const auto ref = proc_.presetRef();
     if (PP::kSingle)
     {
+#if SYD_SINGLE
+        // from a USER sound through the other USER sounds
+        if (ref.bank == PP::kUserSounds)
+        {
+            auto& bank = proc_.userSounds;
+            bank.reload();
+            int slot = ref.index;
+            for (int step = 0; step < std::abs(delta); ++step)
+                for (int k = 1; k <= UserSounds::kSlots; ++k)
+                {
+                    const int s = wrap(slot + (delta > 0 ? k : -k), UserSounds::kSlots);
+                    if (!bank.isInit(s))
+                    {
+                        slot = s;
+                        break;
+                    }
+                }
+            if (slot >= 0 && slot < UserSounds::kSlots && !bank.isInit(slot))
+                loadSound(userSound(slot), 0, -1);
+            return;
+        }
+#endif
         // through the sounds of the loaded sound's role (all kicks, all hats, ...), from that sound
         const auto& list = presets::sounds();
         const int n = int(list.size());
@@ -561,10 +634,11 @@ void PluginEditor::showMainMenu(juce::Component* target)
         {
             proc_.undoable([this]
             {
-                proc_.loadChannel(0, syd::ChannelParams {}, 0, true, juce::String());
+                proc_.loadChannel(0, syd::ChannelParams {}, 0, true, juce::String(), Kit::masterFxOff());
                 proc_.setPresetRef({});
             });
         });
+        menu.addItem("Save sound...", [this] { saveSound(); });
     }
     else
     {
@@ -775,6 +849,77 @@ void PluginEditor::importFile(const juce::File& file)
 #endif
 }
 
+#if SYD_SINGLE
+Sound PluginEditor::userSound(int slot) const
+{
+    const auto e = proc_.userSounds.sound(slot);
+    Sound s;
+    s.title = e.name;
+    s.bank = "USER";
+    s.role = "USER";
+    s.channelName = e.channelName;
+    s.params = e.params;
+    s.velocityCurve = e.velocityCurve;
+    s.userSlot = slot;
+    s.masterFx = e.masterFx;
+    return s;
+}
+#endif
+
+// SAVE SOUND (Syd Drums Single, decision 24): the sound, its channel name and the master effects
+// into a USER sound slot; the stored sound is then the preset.
+void PluginEditor::saveSound()
+{
+#if SYD_SINGLE
+    auto& bank = proc_.userSounds;
+    bank.reload();
+    const auto ref = proc_.presetRef();
+    int slot = ref.bank == PP::kUserSounds && !ref.random ? ref.index : bank.firstInit();
+    if (slot < 0)
+        slot = 0;
+    auto* window = new juce::AlertWindow("Save sound", "Store the sound and the master effects as a USER sound.",
+                                         juce::MessageBoxIconType::NoIcon, this);
+    window->setLookAndFeel(&lnf_);
+    saveWindow_ = window;
+    auto current = proc_.channelName(0).toUpperCase();
+    if (current.isEmpty())
+        current = "SOUND " + juce::String(slot + 1);
+    window->addTextEditor("name", current, "Name");
+    styleSaveWindow(*window);
+    juce::StringArray slots;
+    for (int s = 0; s < UserSounds::kSlots; ++s)
+        slots.add(juce::String(s + 1).paddedLeft('0', 3) + "  " + bank.name(s));
+    window->addComboBox("slot", slots, "Slot (a stored sound in it is replaced)");
+    if (auto* box = window->getComboBoxComponent("slot"))
+        box->setSelectedItemIndex(slot, juce::dontSendNotification);
+    window->addButton("Save", 1, juce::KeyPress(juce::KeyPress::returnKey));
+    window->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
+    window->enterModalState(true,
+                            juce::ModalCallbackFunction::create([safe = SafePointer<PluginEditor>(this), window](int result)
+                            {
+                                if (safe == nullptr || result != 1)
+                                    return;
+                                auto& p = safe->proc_;
+                                const int s = juce::jmax(0, window->getComboBoxComponent("slot")->getSelectedItemIndex());
+                                const auto kit = p.currentKit();
+                                UserSounds::Entry e;
+                                e.name = UserBank::cleanName(window->getTextEditorContents("name"));
+                                e.channelName = e.name;
+                                e.params = kit.channels[0];
+                                e.velocityCurve = kit.velocityCurve[0];
+                                e.masterFx = kit.masterFx;
+                                p.userSounds.store(s, e);
+                                // the stored name becomes the channel name; one undo step
+                                p.undoable([&]
+                                {
+                                    p.loadChannel(0, e.params, e.velocityCurve, true, p.userSounds.sound(s).channelName);
+                                    p.setPresetRef({ PP::kUserSounds, s });
+                                });
+                            }),
+                            true);
+#endif
+}
+
 void PluginEditor::saveToUserBank()
 {
 #if !SYD_SINGLE
@@ -787,19 +932,7 @@ void PluginEditor::saveToUserBank()
     saveWindow_ = window;
     const auto current = proc_.kitName();
     window->addTextEditor("name", current == Kit::kInitName ? "KIT " + juce::String(slot + 1) : current, "Name");
-    if (auto* te = window->getTextEditor("name"))
-    {
-        // the field colours of the alert window, not the sheet's
-        const auto& t = ui::theme::current();
-        te->setColour(juce::TextEditor::backgroundColourId, t.fieldGround);
-        te->setColour(juce::TextEditor::textColourId, t.fieldInk);
-        te->setColour(juce::TextEditor::highlightColourId, ui::theme::currentId() == ui::theme::Id::red ? t.secondary : t.fieldInk.withAlpha(0.2f));
-        te->setColour(juce::TextEditor::highlightedTextColourId, t.fieldInk);
-        te->setColour(juce::TextEditor::outlineColourId, t.fieldGround);
-        te->setColour(juce::TextEditor::focusedOutlineColourId, t.fieldGround);
-        te->setColour(juce::CaretComponent::caretColourId, t.fieldInk);
-        te->applyColourToAllText(t.fieldInk);
-    }
+    styleSaveWindow(*window);
     juce::StringArray slots;
     for (int s = 0; s < UserBank::kSlots; ++s)
         slots.add(juce::String(s + 1).paddedLeft('0', 3) + "  " + proc_.userBank.name(s));

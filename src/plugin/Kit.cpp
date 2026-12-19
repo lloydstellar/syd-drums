@@ -1,11 +1,43 @@
 #include "Kit.h"
 
+#include "ParamSpec.h"
+
 namespace
 {
 constexpr int kNumVelocityCurves = 6;
 
 bool isKitParam(syd::Param p) { return p != syd::Param::EchoBpm; }
 } // namespace
+
+Kit::MasterFx Kit::masterFxOff()
+{
+    MasterFx fx {};
+    for (size_t i = 0; i < fx.size(); ++i)
+        fx[i] = syd::host::masterParams()[i].defaultValue;
+    return fx;
+}
+
+void Kit::masterFxToVar(const MasterFx& fx, juce::DynamicObject& o)
+{
+    for (size_t i = 0; i < fx.size(); ++i)
+    {
+        const auto key = syd::host::masterParams()[i].key;
+        o.setProperty(juce::Identifier(juce::String(key.data(), key.size())), fx[i]);
+    }
+}
+
+Kit::MasterFx Kit::masterFxFromVar(const juce::var& v)
+{
+    auto fx = masterFxOff();
+    for (size_t i = 0; i < fx.size(); ++i)
+    {
+        const auto& def = syd::host::masterParams()[i];
+        const juce::Identifier key(juce::String(def.key.data(), def.key.size()));
+        if (v.hasProperty(key))
+            fx[i] = juce::jlimit(0, def.maxValue, int(v[key]));
+    }
+    return fx;
+}
 
 juce::String Kit::cleanChannelName(const juce::String& name)
 {
@@ -59,6 +91,7 @@ juce::var Kit::toVar() const
     auto* root = new juce::DynamicObject();
     root->setProperty("name", name);
     root->setProperty("echo_tempo", echoTempo);
+    masterFxToVar(masterFx, *root);
     root->setProperty("channels", chans);
     return juce::var(root);
 }
@@ -74,6 +107,7 @@ std::optional<Kit> Kit::fromVar(const juce::var& v)
         kit.name = kInitName;
     if (v.hasProperty("echo_tempo"))
         kit.echoTempo = juce::jlimit(0, syd::paramInfo(syd::Param::EchoBpm).maxValue, int(v["echo_tempo"]));
+    kit.masterFx = masterFxFromVar(v);
     for (int ch = 0; ch < syd::kNumChannels; ++ch)
         channelFromVar((*chans)[ch], kit.channels[size_t(ch)], kit.velocityCurve[size_t(ch)], kit.channelNames[size_t(ch)]);
     return kit;
@@ -81,7 +115,7 @@ std::optional<Kit> Kit::fromVar(const juce::var& v)
 
 bool Kit::operator==(const Kit& o) const
 {
-    if (name != o.name || echoTempo != o.echoTempo || velocityCurve != o.velocityCurve || channelNames != o.channelNames)
+    if (name != o.name || echoTempo != o.echoTempo || masterFx != o.masterFx || velocityCurve != o.velocityCurve || channelNames != o.channelNames)
         return false;
     for (int ch = 0; ch < syd::kNumChannels; ++ch)
         for (const auto& info : syd::paramTable())

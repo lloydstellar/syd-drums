@@ -47,8 +47,17 @@ const char* const kVelocityCurves[] = { "LIN", "LOG 1", "LOG 2", "LOG 3", "OFFSE
 } // namespace
 
 //==============================================================================
-MasterPanel::MasterPanel(Context& ctx) : ctx_(ctx)
+MasterPanel::MasterPanel(Context& ctx)
+    : ctx_(ctx),
+      keep_(PP::kSingle ? "KEEP FX WHEN LOADING SOUNDS" : "KEEP FX WHEN LOADING KITS", [&p = ctx.proc] { return p.keepMasterFx(); },
+            [&p = ctx.proc](bool on) { p.setKeepMasterFx(on); })
 {
+    keep_.setTooltip(PP::kSingle
+                         ? "On: loading a sound leaves the master effects as they are. Off: each sound brings the master effects "
+                           "saved with it, and sounds saved without them turn the effects off"
+                         : "On: loading a kit leaves the master effects as they are. Off: each kit brings the master effects saved "
+                           "with it, and kits saved without them (the built-in kits) turn the effects off");
+    addAndMakeVisible(keep_);
     using namespace syd::host;
     for (const int target : { kMasterCompressor, kMasterDrive, kMasterCrunch, kMasterTransients })
     {
@@ -65,6 +74,7 @@ void MasterPanel::resized()
     const int h = knobs_.front()->preferredHeight();
     for (size_t i = 0; i < knobs_.size(); ++i)
         knobs_[i]->setBounds(int(i % 2) * kWidth / 2, 36 + int(i / 2) * (h + 10), kWidth / 2, h);
+    keep_.setBounds(0, kHeight - 20, kWidth, 18);
 }
 
 bool MasterPanel::anyOn() const
@@ -77,6 +87,7 @@ bool MasterPanel::anyOn() const
 
 void MasterPanel::refresh()
 {
+    keep_.refresh();
     if (anyOn() != shownOn_)
     {
         shownOn_ = !shownOn_;
@@ -952,7 +963,7 @@ void LabelledSegments::paint(juce::Graphics& g)
 
 //==============================================================================
 ChannelPage::ChannelPage(Context& ctx, Actions& actions, int ch)
-    : ctx_(ctx), actions_(actions), ch_(ch), presets_("Browse sounds"), random_(PP::kSingle ? "Random sound" : "Random channel"),
+    : ctx_(ctx), actions_(actions), ch_(ch), save_("Save sound"), presets_("Browse sounds"), random_(PP::kSingle ? "Random sound" : "Random channel"),
       copy_("Copy"), paste_("Paste"), undo_("Undo"), redo_("Redo"), master_(ctx), readout_(ctx), wave_(ctx, ch),
       echoSync_(ctx, -1, syd::host::kEchoSync, "SYNC"), echoDivision_(ctx, -1, syd::host::kEchoDivision),
       echoTempo_(ctx, -1, syd::host::kEchoTempo), tone_(ctx, ch),
@@ -999,6 +1010,8 @@ ChannelPage::ChannelPage(Context& ctx, Actions& actions, int ch)
     if (learn_ != nullptr)
         addAndMakeVisible(*learn_);
 
+    save_.onClick = [this] { actions_.saveSound(); };
+    save_.setTooltip("Store the sound and the master effects as a USER sound");
     presets_.onClick = [this] { actions_.channelPresetMenu(ch_, &presets_); };
     presets_.setTooltip(PP::kSingle ? "Hear the sounds and load one" : "Hear single sounds and load one into this channel");
     random_.onClick = [this] { actions_.randomChannel(ch_); };
@@ -1011,11 +1024,12 @@ ChannelPage::ChannelPage(Context& ctx, Actions& actions, int ch)
     random_.setTooltip("A new sound drawn from the factory sounds; Level and Pan stay. Undo goes back");
     copy_.setTooltip("Copy this channel's sound");
     paste_.setTooltip("Paste a copied channel sound here, also from another kit or instance");
-    for (auto* a : { &presets_, &random_, &copy_, &paste_, &undo_, &redo_ })
+    for (auto* a : { &save_, &presets_, &random_, &copy_, &paste_, &undo_, &redo_ })
     {
         a->colour = &Palette::ink;
         addAndMakeVisible(*a);
     }
+    save_.setVisible(PP::kSingle); // Syd Drums saves whole kits on the KIT page
     addAndMakeVisible(master_);
     addAndMakeVisible(readout_);
 
@@ -1124,14 +1138,21 @@ void ChannelPage::resized()
     }
     if (learn_ != nullptr)
         learn_->setBounds(108, setup_.front()->getY(), learn_->preferredWidth() + 4, 18);
-    y += 14;
+    // a little tighter in Syd Drums, so the master effects with their switch fit below
+    const int pitch = PP::kSingle ? 24 : 22;
+    y += PP::kSingle ? 14 : 10;
+    if (PP::kSingle)
+    {
+        save_.setBounds(28, y, save_.preferredWidth(), 18);
+        y += pitch;
+    }
     presets_.setBounds(28, y, presets_.preferredWidth(), 18);
-    y += 24;
+    y += pitch;
     random_.setBounds(28, y, random_.preferredWidth(), 18);
-    y += 24;
+    y += pitch;
     copy_.setBounds(28, y, copy_.preferredWidth(), 18);
     paste_.setBounds(copy_.getRight() + 16, y, paste_.preferredWidth(), 18);
-    y += 24;
+    y += pitch;
     undo_.setBounds(28, y, undo_.preferredWidth(), 18);
     redo_.setBounds(undo_.getRight() + 16, y, redo_.preferredWidth(), 18);
     readout_.setBounds(28, 680, 204, 78);

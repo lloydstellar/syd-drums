@@ -260,7 +260,7 @@ cp -r "Syd Drums.lv2" "Syd Drums Single.lv2" ~/.lv2/</pre>
 <p>Then rescan plugins in your DAW (Bitwig, Reaper, Ardour and others). The files <code>Syd Drums</code> and <code>Syd Drums Single</code> are the standalone apps, for ALSA or JACK. To uninstall, delete the four folders you copied.</p>
 
 <h3>Where your kits and settings live</h3>
-<p>Kits you save in the USER bank are kept in one file, shared by every project and by both plugins. Back it up together with your music. The same folder holds <code>Interface.settings</code>, with the window size and the colour theme. Uninstalling Syd Drums leaves both files in place.</p>
+<p>Kits you save in the USER bank are kept in one file, shared by every project and by both plugins. Sounds you save in Syd Drums Single go to <code>User Sounds.json</code> in the same folder. Back it up together with your music. The same folder holds <code>Interface.settings</code>, with the window size and the colour theme. Uninstalling Syd Drums leaves both files in place.</p>
 <table>
   <tr><td>macOS</td><td><code>~/Library/Application Support/Lloyd Stellar/Syd Drums/User Bank.json</code></td></tr>
   <tr><td>Windows</td><td><code>%APPDATA%\Lloyd Stellar\Syd Drums\User Bank.json</code></td></tr>
@@ -639,7 +639,8 @@ cp -r "Syd Drums.lv2" "Syd Drums Single.lv2" ~/.lv2/</pre>
 <h3>Level, automation and saving</h3>
 <ul>
   <li>COMPRESSOR, DRIVE and TRANSIENTS can make the kit louder. While the effects are on, the main meter and <span class="ui">CLIP</span> in the status strip show the level after them. If CLIP lights up, lower MASTER: the effects then also work less hard, so you may want to turn them up a little afterwards.</li>
-  <li>The effects belong to your setup, like MASTER: loading a kit or a sound leaves them as they are, so you can browse kits through the same effects. They are saved with your project, and undo covers them.</li>
+  <li>The switch <span class="ui">KEEP FX WHEN LOADING KITS</span> under the knobs decides what a kit load does with the effects. On (the default), loading a kit or a sound leaves them as they are, so you can browse kits through the same effects. Off, every kit brings its own effects: the ones it was saved with. The built-in kits have none, so with the switch off they turn the effects off. Kits saved with version 0.10.0 or earlier have none either, until you save them again.</li>
+  <li><span class="ui">SAVE</span> always stores the four effects with the kit, whatever the switch says, so they are there when you turn it off later. The effects are saved with your project, and undo covers them. The switch is saved with your project too.</li>
   <li>Your DAW can automate all four. They are called <span class="ui">Master Compressor</span>, <span class="ui">Master Drive</span>, <span class="ui">Master Crunch</span> and <span class="ui">Master Transients</span> and come last in the parameter list, after channel 6, so automation in projects from earlier versions still points to the right controls.</li>
   <li>Changes are smoothed over about 15 ms, so a knob turned during a groove or a fast automation curve does not zip or click.</li>
   <li>All four on take about 1.3% of one processor core at 44.1 kHz. When they are off they take nothing.</li>
@@ -680,6 +681,7 @@ cp -r "Syd Drums.lv2" "Syd Drums Single.lv2" ~/.lv2/</pre>
 
 <h3>Saving to the USER bank</h3>
 <p>Click <span class="ui">SAVE</span> on the KIT page or choose <span class="ui">SAVE TO USER BANK</span> in MENU. Type a name (up to 24 characters, shown in capitals) and choose a slot. Syd Drums suggests the slot of the USER kit you are working on, or else the first INIT slot. A kit already stored in the chosen slot is replaced. Click <span class="ui">SAVE</span>. To rename a stored kit, save it again in the same slot under the new name.</p>
+<p>A saved kit holds its sound, the channel names, the echo tempo and the four master effects. The effects come back when you load the kit only while <span class="ui">KEEP FX WHEN LOADING KITS</span> is off (chapter 8).</p>
 <p>The USER bank is one file shared by every project and every instance (see chapter 2 for where it is). Your DAW project also keeps the kit you are playing, edits included, so a project opens with the sound you left it with, even if you never saved the kit to the USER bank.</p>
 
 <h3>Channel names</h3>
@@ -751,7 +753,8 @@ cp -r "Syd Drums.lv2" "Syd Drums Single.lv2" ~/.lv2/</pre>
   <li>There is no KIT page, no page switch and no channel strip with mute and solo. The Live track has those.</li>
   <li>In place of a channel number the page shows the wave code in large type.</li>
   <li>The header shows a sound, not a kit, with its role and position (<span class="ui">KICK · 1 / 242</span>). The arrows step through the sounds of the same role, so from a kick you step through all kicks.</li>
-  <li>The browser has only SOUNDS. MENU has <span class="ui">BROWSE SOUNDS</span> and <span class="ui">INIT SOUND</span>, no SAVE and no import. To keep a sound, save it in your DAW (a Live device preset, for example) or copy it into Syd Drums with COPY and PASTE.</li>
+  <li>The browser has only SOUNDS. <span class="ui">SAVE SOUND</span> on the page (or <span class="ui">SAVE SOUND</span> in MENU) stores the sound you hear, with a name and the four master effects, in one of 100 USER sound slots. Your sounds appear in the browser in the group <span class="ui">USER</span>, at the end of the list, and once you load one the arrows step through your sounds. They live in <code>User Sounds.json</code>, next to the USER bank. There is no import.</li>
+  <li>The master effects switch is called <span class="ui">KEEP FX WHEN LOADING SOUNDS</span>. Off, a USER sound brings the effects it was saved with and a built-in sound turns them off.</li>
   <li>The setup rows are VELOCITY and CHROMATIC only. There is no MIDI note, chromatic channel or output setting, and no Independent Noise.</li>
   <li>MUTE GROUP has no effect, since there is no other channel to choke. Use Live's choke groups instead.</li>
 </ul>

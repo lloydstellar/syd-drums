@@ -285,6 +285,26 @@ private:
     int shownEnabled_ = -1;
 };
 
+// A setting that is not a host parameter as a label with a slide switch at the right (KEEP MASTER
+// FX, decision 24). A click anywhere on the row flips it.
+class SlideSwitch final : public juce::Component, public juce::SettableTooltipClient
+{
+public:
+    SlideSwitch(juce::String text, std::function<bool()> get, std::function<void(bool)> set);
+    void paint(juce::Graphics&) override;
+    void mouseEnter(const juce::MouseEvent&) override { repaint(); }
+    void mouseExit(const juce::MouseEvent&) override { repaint(); }
+    void mouseUp(const juce::MouseEvent&) override;
+    void refresh(); // repaints when the setting changed elsewhere (a restored state)
+    juce::String text;
+    float fontSize = 12.0f;
+
+private:
+    std::function<bool()> get_;
+    std::function<void(bool)> set_;
+    int shown_ = -1;
+};
+
 // One row of the channel setup (not host parameters): label left, value right. Drag and wheel
 // step, a click opens the list, double-click resets.
 class SetupRow : public juce::Component, public juce::TooltipClient

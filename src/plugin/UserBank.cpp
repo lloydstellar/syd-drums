@@ -102,3 +102,90 @@ void UserBank::clear(int slot)
     }
     save();
 }
+
+//==============================================================================
+UserSounds::UserSounds() { reload(); }
+
+juce::File UserSounds::file() { return UserBank::file().getSiblingFile("User Sounds.json"); }
+
+juce::String UserSounds::name(int slot) const
+{
+    const juce::ScopedLock sl(lock_);
+    return sounds_[size_t(juce::jlimit(0, kSlots - 1, slot))].name;
+}
+
+UserSounds::Entry UserSounds::sound(int slot) const
+{
+    const juce::ScopedLock sl(lock_);
+    return sounds_[size_t(juce::jlimit(0, kSlots - 1, slot))];
+}
+
+bool UserSounds::isInit(int slot) const { return name(slot) == Kit::kInitName; }
+
+int UserSounds::firstInit() const
+{
+    for (int i = 0; i < kSlots; ++i)
+        if (isInit(i))
+            return i;
+    return -1;
+}
+
+void UserSounds::reload()
+{
+    auto sounds = std::make_unique<std::array<Entry, kSlots>>();
+    const auto json = juce::JSON::parse(file());
+    if (const auto* slots = json["slots"].getArray())
+        for (int i = 0; i < juce::jmin(kSlots, slots->size()); ++i)
+        {
+            const auto& v = (*slots)[i];
+            auto& e = (*sounds)[size_t(i)];
+            e.name = UserBank::cleanName(v["name"].toString());
+            if (e.name == Kit::kInitName)
+                continue;
+            Kit::channelFromVar(v["channel"], e.params, e.velocityCurve, e.channelName);
+            e.masterFx = Kit::masterFxFromVar(v);
+        }
+    const juce::ScopedLock sl(lock_);
+    sounds_ = *sounds;
+}
+
+void UserSounds::save()
+{
+    juce::Array<juce::var> slots;
+    {
+        const juce::ScopedLock sl(lock_);
+        for (const auto& e : sounds_)
+        {
+            auto* o = new juce::DynamicObject();
+            o->setProperty("name", e.name);
+            if (e.name != Kit::kInitName)
+            {
+                o->setProperty("channel", Kit::channelToVar(e.params, e.velocityCurve, e.channelName));
+                Kit::masterFxToVar(e.masterFx, *o);
+            }
+            slots.add(juce::var(o));
+        }
+    }
+    auto* root = new juce::DynamicObject();
+    root->setProperty("format", "Syd Drums user sounds");
+    root->setProperty("version", 1);
+    root->setProperty("slots", slots);
+    const auto f = file();
+    f.getParentDirectory().createDirectory();
+    f.replaceWithText(juce::JSON::toString(juce::var(root)));
+}
+
+void UserSounds::store(int slot, const Entry& sound)
+{
+    if (slot < 0 || slot >= kSlots)
+        return;
+    reload();
+    {
+        const juce::ScopedLock sl(lock_);
+        auto& e = sounds_[size_t(slot)];
+        e = sound;
+        e.name = UserBank::cleanName(sound.name);
+        e.channelName = Kit::cleanChannelName(sound.channelName);
+    }
+    save();
+}

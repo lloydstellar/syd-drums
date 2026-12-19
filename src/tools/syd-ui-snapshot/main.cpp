@@ -61,10 +61,13 @@ int getParam(PluginProcessor& p, const juce::String& id)
 
 // Renders `seconds` of audio with the given host block sizes (cycled) and hits at fixed host
 // positions. Returns each output channel in turn.
-std::vector<float> renderLinear(int blockPattern, double rate, double seconds)
+// state: a plugin state to restore first (nullptr: a fresh instance).
+std::vector<float> renderLinear(int blockPattern, double rate, double seconds, const juce::MemoryBlock* state = nullptr)
 {
     auto procOwner = std::make_unique<PluginProcessor>();
     auto& proc = *procOwner;
+    if (state != nullptr)
+        proc.setStateInformation(state->getData(), int(state->getSize()));
     proc.enableAllBuses();
     const std::vector<int> patterns[] = { { 512 }, { 1, 37, 480, 4096, 100, 13 }, { 64 } };
     const auto& sizes = patterns[blockPattern];
@@ -97,7 +100,7 @@ std::vector<float> renderLinear(int blockPattern, double rate, double seconds)
             }
         pos += n;
     }
-    if (blockPattern == 0)
+    if (blockPattern == 0 && state == nullptr)
         std::printf("  peak of the test render at %.0f Hz: %.4f; hits counted on channel 1: %u\n", rate, peak, proc.hitCount(0));
     return out;
 }
@@ -449,6 +452,92 @@ int selfTest()
         check(ui::resourcesLoaded(), "the fonts and the logo stay while another editor is open");
         second.reset();
         check(!ui::resourcesLoaded(), "the fonts and the logo are freed with the last editor");
+    }
+
+    // decision 24: master effects stored with kits and USER sounds, loaded while KEEP MASTER FX is off
+    {
+        const Kit::MasterFx fx { 40, 60, 0, 150 };
+        auto setFx = [](PluginProcessor& p, const Kit::MasterFx& v)
+        {
+            for (size_t i = 0; i < v.size(); ++i)
+                setParam(p, juce::String(syd::host::masterParams()[i].key.data(), syd::host::masterParams()[i].key.size()), v[i]);
+        };
+        auto fxOf = [](const PluginProcessor& p) { return p.currentKit().masterFx; };
+
+        Kit kit = presets::kitBanks()[0].kits[5].kit;
+        kit.masterFx = fx;
+        const auto parsed = Kit::fromVar(juce::JSON::parse(juce::JSON::toString(kit.toVar())));
+        check(parsed.has_value() && parsed->masterFx == fx, "a kit's master effects survive the JSON round trip");
+        auto noFx = kit.toVar();
+        for (const auto& d : syd::host::masterParams())
+            noFx.getDynamicObject()->removeProperty(juce::Identifier(juce::String(d.key.data(), d.key.size())));
+        const auto old = Kit::fromVar(noFx);
+        check(old.has_value() && old->masterFx == Kit::masterFxOff(), "a kit stored without master effects has them all OFF");
+
+        auto pOwner = std::make_unique<PluginProcessor>();
+        auto& p = *pOwner;
+        check(p.keepMasterFx(), "KEEP MASTER FX is on in a new instance");
+        const Kit::MasterFx mine { 10, 0, 30, 100 };
+        setFx(p, mine);
+        p.loadKit(kit);
+        check(fxOf(p) == mine, "with KEEP MASTER FX on a kit load leaves the master effects alone");
+        p.setKeepMasterFx(false);
+        p.undoable([&] { p.loadKit(kit); });
+        check(fxOf(p) == fx, "with KEEP MASTER FX off a kit load brings the kit's master effects");
+        p.undo();
+        check(fxOf(p) == mine, "undo of that kit load brings the master effects back");
+        p.loadKit(presets::kitBanks()[0].kits[0].kit);
+        check(fxOf(p) == Kit::masterFxOff(), "with KEEP MASTER FX off a built-in kit turns the master effects off");
+
+        // the setting is saved; a restored state takes its master effects from the state, not a kit
+        setFx(p, fx);
+        juce::MemoryBlock st;
+        p.getStateInformation(st);
+        auto qOwner = std::make_unique<PluginProcessor>();
+        qOwner->setStateInformation(st.getData(), int(st.getSize()));
+        check(!qOwner->keepMasterFx() && fxOf(*qOwner) == fx, "KEEP MASTER FX off and the master effects come back with the state");
+
+        // a project saved by 0.10.0: its state is this one without keepMasterFx (the state format
+        // did not change otherwise). It loads with KEEP MASTER FX on and sounds exactly as before.
+        p.setKeepMasterFx(true);
+        p.loadKit(kit);
+        setFx(p, mine);
+        juce::MemoryBlock now;
+        p.getStateInformation(now);
+        auto xml = juce::AudioProcessor::getXmlFromBinary(now.getData(), int(now.getSize()));
+        if (auto* setupXml = xml != nullptr ? xml->getChildByName("SETUP") : nullptr)
+            setupXml->removeAttribute("keepMasterFx");
+        juce::MemoryBlock legacy;
+        juce::AudioProcessor::copyXmlToBinary(*xml, legacy);
+        auto rOwner = std::make_unique<PluginProcessor>();
+        rOwner->setStateInformation(legacy.getData(), int(legacy.getSize()));
+        check(rOwner->keepMasterFx() && fxOf(*rOwner) == mine && rOwner->currentKit().channels[0].v == p.currentKit().channels[0].v,
+              "a 0.10.0 state loads with KEEP MASTER FX on and its own master effects");
+        check(renderLinear(1, 48000.0, 1.0, &legacy) == renderLinear(1, 48000.0, 1.0, &now),
+              "a 0.10.0 state renders bit for bit like the same state saved now (master effects on)");
+
+#if SYD_SINGLE
+        // USER sounds: stored in the test folder, read back, loaded with their master effects
+        UserSounds::Entry e;
+        e.name = "my deep kick";
+        e.channelName = "My Deep Kick";
+        e.params = kit.channels[0];
+        e.velocityCurve = 2;
+        e.masterFx = fx;
+        p.userSounds.store(7, e);
+        UserSounds other;
+        const auto back = other.sound(7);
+        check(back.name == "MY DEEP KICK" && back.channelName == "My Deep Kick" && back.params.v == e.params.v && back.velocityCurve == 2
+                  && back.masterFx == fx && other.isInit(0) && other.firstInit() == 0,
+              "a USER sound is stored and read back with its name, channel name and master effects");
+        p.setKeepMasterFx(true);
+        setFx(p, mine);
+        p.loadChannel(0, back.params, back.velocityCurve, true, back.channelName, back.masterFx);
+        check(fxOf(p) == mine && p.channelName(0) == "My Deep Kick", "with KEEP MASTER FX on a USER sound leaves the master effects alone");
+        p.setKeepMasterFx(false);
+        p.loadChannel(0, back.params, back.velocityCurve, true, back.channelName, back.masterFx);
+        check(fxOf(p) == fx, "with KEEP MASTER FX off a USER sound brings its master effects");
+#endif
     }
 
     // latency per host rate

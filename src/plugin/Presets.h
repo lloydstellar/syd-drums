@@ -46,6 +46,8 @@ struct Sound
     syd::ChannelParams params;
     int velocityCurve = 0;
     int preset = -1; // index in channelPresets(), or -1
+    int userSlot = -1; // Syd Drums Single: the slot of a USER sound, or -1
+    Kit::MasterFx masterFx = Kit::masterFxOff(); // Syd Drums Single: loaded with the sound while KEEP MASTER FX is off
 
     juce::String name() const; // "TOM HI · ARENA TOMS", or the channel preset's name
 };

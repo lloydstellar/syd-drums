@@ -771,6 +771,57 @@ void ActionText::mouseUp(const juce::MouseEvent& e)
 }
 
 //==============================================================================
+SlideSwitch::SlideSwitch(juce::String t, std::function<bool()> get, std::function<void(bool)> set)
+    : text(std::move(t)), get_(std::move(get)), set_(std::move(set))
+{
+    setMouseCursor(juce::MouseCursor::PointingHandCursor);
+}
+
+void SlideSwitch::paint(juce::Graphics& g)
+{
+    const bool on = get_ && get_();
+    const auto& t = theme::current();
+    auto r = getLocalBounds().toFloat();
+    // the switch: a pill, filled with the knob at the right when on, outlined with it at the left when off
+    auto pill = r.removeFromRight(30.0f).withSizeKeepingCentre(30.0f, 16.0f);
+    const float knob = pill.getHeight() - 6.0f;
+    if (on)
+    {
+        g.setColour(t.ink);
+        g.fillRoundedRectangle(pill, pill.getHeight() / 2.0f);
+        g.setColour(t.ground);
+        g.fillEllipse(pill.getRight() - 3.0f - knob, pill.getY() + 3.0f, knob, knob);
+    }
+    else
+    {
+        g.setColour(isMouseOver() ? t.ink : t.secondary);
+        g.drawRoundedRectangle(pill.reduced(0.5f), (pill.getHeight() - 1.0f) / 2.0f, 1.0f);
+        g.fillEllipse(pill.getX() + 3.0f, pill.getY() + 3.0f, knob, knob);
+    }
+    g.setColour(on || isMouseOver() ? t.ink : t.secondary);
+    drawText(g, text, r.withTrimmedRight(8.0f), ui::label(fontSize));
+}
+
+void SlideSwitch::mouseUp(const juce::MouseEvent& e)
+{
+    if (e.mods.isPopupMenu() || !getLocalBounds().contains(e.getPosition()) || e.mouseWasDraggedSinceMouseDown())
+        return;
+    if (get_ && set_)
+        set_(!get_());
+    refresh();
+}
+
+void SlideSwitch::refresh()
+{
+    const int on = get_ && get_() ? 1 : 0;
+    if (on != shown_)
+    {
+        shown_ = on;
+        repaint();
+    }
+}
+
+//==============================================================================
 SetupRow::SetupRow(juce::String l, juce::String tip, std::function<int()> g, std::function<void(int)> s,
                    std::function<juce::String(int)> t, int lo_, int hi_, int def_)
     : label(std::move(l)), tooltip(std::move(tip)), get(std::move(g)), set(std::move(s)), text(std::move(t)), lo(lo_), hi(hi_), def(def_)
