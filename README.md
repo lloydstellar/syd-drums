@@ -14,6 +14,10 @@ cmake --build build -j 6
 ./build/syd_tests
 ```
 
+## Ableton Live and Push
+
+[Syd Drums Rack](ableton/README.md) is a Drum Rack preset for Ableton Live 12.4 that plays the six channels of Syd Drums from six pads.
+
 ## License
 
 GNU Affero General Public License v3.0, see [LICENSE](LICENSE).
